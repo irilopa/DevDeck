@@ -5,9 +5,11 @@ package main
 import (
 	"context"
 	"embed"
+	_ "embed"
 	"io/fs"
 	"log/slog"
 	"os"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -15,18 +17,25 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"github.com/ivan/devdeck/internal/alerts"
 	"github.com/ivan/devdeck/internal/api"
 	"github.com/ivan/devdeck/internal/config"
+	"github.com/ivan/devdeck/internal/devenv"
 	"github.com/ivan/devdeck/internal/dockerx"
 	"github.com/ivan/devdeck/internal/logging"
 	"github.com/ivan/devdeck/internal/netmon"
 	"github.com/ivan/devdeck/internal/sysmon"
+	"github.com/ivan/devdeck/internal/systemd"
+	"github.com/ivan/devdeck/internal/tray"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
-var version = "0.2.0"
+//go:embed assets/icon-64.png
+var trayIcon []byte
+
+var version = "0.3.0"
 
 // wailsEmitter publica eventos al frontend. El contexto no existe hasta
 // OnStartup, de ahí que se asigne después de construir el servicio.
@@ -82,10 +91,16 @@ func run() error {
 	svc.EnableCompose(dockerx.NewExecCompose())
 	svc.EnableNetwork(netmon.NewMonitor(netmon.NewGopsutilSource()), netmon.NewTools())
 
+	svc.SetConfigPath(path)
+	svc.EnableServices(systemd.NewManager(), devenv.RealProbe())
+	svc.EnableAlerts(alerts.NewNotifySend())
+
 	dist, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {
 		return err
 	}
+
+	var quitting atomic.Bool
 
 	return wails.Run(&options.App{
 		Title:            "DevDeck",
@@ -98,11 +113,21 @@ func run() error {
 		Bind:             []any{svc.Bridge()},
 		OnStartup: func(ctx context.Context) {
 			em.ctx, plat.ctx = ctx, ctx
+			svc.SetQuit(func() {
+				quitting.Store(true)
+				runtime.Quit(ctx)
+			})
+			startTray(ctx, svc, &quitting, log)
 			svc.Startup(ctx)
 		},
 		OnBeforeClose: func(ctx context.Context) bool {
 			w, h := runtime.WindowGetSize(ctx)
 			svc.SaveWindow(w, h)
+			// Con bandeja y «minimizar a la bandeja», cerrar la ventana solo la oculta.
+			if !quitting.Load() && svc.HideOnClose() {
+				runtime.WindowHide(ctx)
+				return true
+			}
 			svc.Shutdown()
 			return false
 		},
@@ -111,4 +136,26 @@ func run() error {
 			WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand,
 		},
 	})
+}
+
+// startTray crea el icono de la bandeja si la sesión la soporta. Sin bandeja
+// (p. ej. GNOME sin la extensión AppIndicator) la aplicación funciona igual,
+// y cerrar la ventana sale en lugar de ocultarla.
+func startTray(ctx context.Context, svc *api.Service, quitting *atomic.Bool, log *slog.Logger) {
+	if !tray.Available() {
+		log.Info("sin bandeja del sistema: se desactiva «minimizar a la bandeja»")
+		return
+	}
+	t := &tray.Tray{}
+	show := func() { runtime.WindowShow(ctx); runtime.WindowUnminimise(ctx) }
+	err := t.Start(trayIcon, "DevDeck", tray.Handlers{
+		Show:   show,
+		Toggle: show, // un clic en el icono siempre trae la ventana al frente
+		Quit:   func() { quitting.Store(true); runtime.Quit(ctx) },
+	})
+	if err != nil {
+		log.Warn("no se pudo crear la bandeja", "err", err)
+		return
+	}
+	svc.SetTrayAvailable(true)
 }

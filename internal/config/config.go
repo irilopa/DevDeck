@@ -43,6 +43,7 @@ type Config struct {
 	LastTab         string     `json:"last_tab"`
 	MinimizeToTray  bool       `json:"minimize_to_tray"`
 	PublicIPEnabled bool       `json:"public_ip_enabled"`
+	Notifications   bool       `json:"notifications"`
 }
 
 // Default devuelve la configuración inicial. El tema oscuro es el predeterminado.
@@ -54,6 +55,7 @@ func Default() Config {
 		Thresholds:     Thresholds{CPU: 90, RAM: 90, Disk: 90},
 		Window:         Window{Width: 1100, Height: 700},
 		LastTab:        "dashboard",
+		Notifications:  true,
 	}
 }
 

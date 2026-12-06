@@ -1,7 +1,8 @@
 import type {
+  AlertEvent, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion,
   DnsResult, DnsType, ListenPort, NetConn, NetIface, NetSnapshot, NetSockets, PingResult, PortCheck,
   AppState, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork, DockerStatus, DockerVolume,
-  LogBatch, LogEnd, NetworkDetail, Proc, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+  LogBatch, LogEnd, LogLine, NetworkDetail, Proc, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
 } from './types'
 
 // Simulador para `bun run dev` en un navegador normal, sin Wails ni Go.
@@ -224,6 +225,8 @@ export function createDockerMock() {
 
   return {
     start, stop, action, startLogs, stopLogs,
+    emitLog: (stream: string, lines: LogLine[]) => emit('logs', { stream, lines }),
+    trackLog: (id: string, t: ReturnType<typeof setInterval>) => void logTimers.set(id, t),
     refresh: () => publish(),
     images: () => structuredClone(imgs),
     volumes: () => structuredClone(vols),
@@ -393,6 +396,84 @@ export function createNetMock() {
     on<K extends keyof NetEvents>(k: K, cb: (v: NetEvents[K]) => void) {
       subs[k].add(cb)
       return () => void subs[k].delete(cb)
+    },
+  }
+}
+
+// Simulador de Servicios, Entorno y Ajustes.
+type LogSink = { emitLog: (stream: string, lines: LogLine[]) => void; trackLog: (id: string, t: ReturnType<typeof setInterval>) => void }
+
+export function createServicesMock(sink: LogSink) {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const mk = (name: string, description: string, active: string, sub: string, enabled: string): ServiceUnit => ({ name, description, load: 'loaded', active, sub, enabled })
+  const system: ServiceUnit[] = [
+    mk('accounts-daemon.service', 'Accounts Service', 'active', 'running', 'enabled'),
+    mk('apparmor.service', 'Load AppArmor profiles', 'failed', 'failed', 'enabled'),
+    mk('bluetooth.service', 'Bluetooth service', 'active', 'running', 'enabled'),
+    mk('cups.service', 'CUPS Scheduler', 'active', 'running', 'enabled'),
+    mk('docker.service', 'Docker Application Container Engine', 'active', 'running', 'enabled'),
+    mk('nginx.service', 'A high performance web server', 'inactive', 'dead', 'disabled'),
+    mk('ssh.service', 'OpenBSD Secure Shell server', 'active', 'running', 'enabled'),
+    mk('cloud-init.service', 'Initial cloud-init job', 'active', 'exited', 'enabled'),
+    mk('rarely-used.service', 'Servicio instalado y nunca cargado', 'inactive', 'dead', 'disabled'),
+    mk('masked-example.service', 'masked-example.service', 'inactive', 'dead', 'masked'),
+  ]
+  const user: ServiceUnit[] = [
+    mk('pipewire.service', 'PipeWire Multimedia Service', 'active', 'running', 'enabled'),
+    mk('dbus.service', 'D-Bus User Message Bus', 'active', 'running', 'static'),
+  ]
+  const lists = { system, user }
+  const handlers = new Set<(a: AlertEvent) => void>()
+  let n = 1
+  return {
+    list: (sc: Scope) => structuredClone(lists[sc]),
+    async action(sc: Scope, unit: string, action: ServiceActionName) {
+      await wait(500)
+      const u = lists[sc].find((x) => x.name === unit)
+      if (!u) throw new Error('Unit not found')
+      if (sc === 'system' && unit === 'cups.service' && action !== 'enable') throw new Error('autorización denegada: Failed to ' + action + ' ' + unit + ': Access denied')
+      if (action === 'start' || action === 'restart') { u.active = 'active'; u.sub = 'running' }
+      else if (action === 'stop') { u.active = 'inactive'; u.sub = 'dead' }
+      else u.enabled = action === 'enable' ? 'enabled' : 'disabled'
+    },
+    logs(unit: string) {
+      const id = 'svc-' + n++
+      const MSG = ['Started ' + unit + '.', 'Listening on 0.0.0.0:22', 'Accepted publickey for usuario from 192.168.1.20', 'pam_unix(sshd:session): session opened', 'Connection closed by 192.168.1.20 port 51822']
+      let i = 0
+      const emit = (count: number) => sink.emitLog(id, Array.from({ length: count }, () => {
+        const text = MSG[i++ % MSG.length]
+        return { ts: new Date().toISOString(), err: i % 11 === 0, text: i % 11 === 0 ? 'error: kex_exchange_identification: read: Connection reset' : text }
+      }))
+      setTimeout(() => emit(40), 60)
+      sink.trackLog(id, setInterval(() => emit(1), 1200))
+      return id
+    },
+    env: (): EnvVar[] => [
+      { name: 'EDITOR', value: 'code --wait', secret: false }, { name: 'GITHUB_TOKEN', value: 'ghp_exampleexampleexample1234', secret: true },
+      { name: 'HOME', value: '/home/usuario', secret: false }, { name: 'LANG', value: 'es_ES.UTF-8', secret: false },
+      { name: 'PATH', value: '/home/usuario/.bun/bin:/home/usuario/go/bin:/usr/local/bin:/usr/bin:/bin', secret: false },
+      { name: 'SSH_AUTH_SOCK', value: '/run/user/1000/keyring/ssh', secret: true }, { name: 'SHELL', value: '/bin/bash', secret: false },
+    ],
+    tools: (): ToolVersion[] => [
+      { name: 'Git', version: 'git version 2.50.1', path: '/usr/bin/git', found: true }, { name: 'Go', version: 'go version go1.27.4 linux/amd64', path: '/home/usuario/sdk/go/bin/go', found: true },
+      { name: 'Node.js', version: '', path: '', found: false }, { name: 'Bun', version: '1.4.5', path: '/home/usuario/.bun/bin/bun', found: true },
+      { name: 'Python', version: 'Python 3.13.3', path: '/usr/bin/python3', found: true }, { name: 'Docker', version: 'Docker version 29.9.2, build 1a2b3c4', path: '/usr/bin/docker', found: true },
+      { name: 'Docker Compose', version: 'Docker Compose version v5.6.1', path: '/usr/bin/docker', found: true }, { name: 'Rust', version: '', path: '', found: false },
+    ],
+    settings: (st: AppState): Settings => ({
+      theme: st.theme, refreshSeconds: st.refreshSeconds, cpu: 90, ram: 90, disk: 90, minimizeToTray: false, notifications: true,
+      publicIpEnabled: st.publicIpEnabled, trayAvailable: new URLSearchParams(location.search).get('tray') !== 'no', configPath: '~/.config/devdeck/config.json',
+    }),
+    save(st: AppState, x: Settings): Settings {
+      if (x.refreshSeconds < 1 || x.refreshSeconds > 10) throw new Error('el intervalo debe estar entre 1 y 10 segundos')
+      Object.assign(st, { theme: x.theme, refreshSeconds: x.refreshSeconds, publicIpEnabled: x.publicIpEnabled })
+      return x
+    },
+    onAlert(cb: (a: AlertEvent) => void) {
+      handlers.add(cb)
+      // Demostración: una alerta a los 6 s de abrir la interfaz.
+      const t = setTimeout(() => cb({ key: 'cpu', label: 'CPU', value: 96, threshold: 90, title: 'DevDeck: CPU al 96 %', body: 'Supera el umbral configurado del 90 %.' }), 6000)
+      return () => { handlers.delete(cb); clearTimeout(t) }
     },
   }
 }

@@ -4,11 +4,14 @@
   import Dashboard from './components/Dashboard.svelte'
   import Docker from './components/Docker.svelte'
   import NetworkTab from './components/NetworkTab.svelte'
-  import Placeholder from './components/Placeholder.svelte'
+  import Services from './components/Services.svelte'
+  import Settings from './components/Settings.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import Toasts from './components/Toasts.svelte'
   import { attachDocker } from './lib/docker.svelte'
   import { attachNet } from './lib/net.svelte'
+  import { toast } from './lib/toast.svelte'
+  import { applyTheme } from './lib/theme'
   import { backend } from './lib/session'
   import { t, type Key } from './lib/i18n'
   import type { Snapshot, TabId, ThemeSetting } from './lib/types'
@@ -17,12 +20,6 @@
   let snap = $state<Snapshot | null>(null)
   let snapError = $state('')
   let main: HTMLElement
-
-  function applyTheme(th: ThemeSetting) {
-    const root = document.documentElement
-    if (th === 'system') root.removeAttribute('data-theme')
-    else root.dataset.theme = th
-  }
 
   async function select(id: TabId) {
     if (id === tab) return
@@ -51,7 +48,8 @@
   function onkey(e: KeyboardEvent) {
     if (e.key === 'F5') {
       e.preventDefault() // sin esto el webview recargaría toda la página
-      void (tab === 'docker' ? backend.dockerRefresh() : tab === 'network' ? backend.networkRefresh() : backend.refresh())
+      if (tab === 'services') window.dispatchEvent(new Event('devdeck:refresh'))
+      else void (tab === 'docker' ? backend.dockerRefresh() : tab === 'network' ? backend.networkRefresh() : backend.refresh())
     } else if (e.ctrlKey && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       window.dispatchEvent(new Event('devdeck:find')) // lo atiende la pestaña que tenga búsqueda
@@ -69,6 +67,7 @@
     const off2 = backend.onSnapshotError((m) => (snapError = m))
     const off3 = attachDocker(backend)
     const off4 = attachNet(backend)
+    const off5 = backend.onAlert((a) => toast(`${a.title}. ${a.body}`, 12000, 'error'))
     void backend.getState().then((st) => {
       applyTheme(st.theme)
       tab = (st.lastTab as TabId) || 'dashboard'
@@ -79,6 +78,7 @@
       off2()
       off3()
       off4()
+      off5()
     }
   })
 </script>
@@ -96,8 +96,10 @@
         <Docker />
       {:else if tab === 'network'}
         <NetworkTab />
+      {:else if tab === 'services'}
+        <Services />
       {:else}
-        <Placeholder {tab} />
+        <Settings />
       {/if}
     </div>
   </main>

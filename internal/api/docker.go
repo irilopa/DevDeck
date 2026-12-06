@@ -324,6 +324,9 @@ func (s *Service) startStream(tail int, open func(context.Context, int) (dockerx
 }
 
 func (b *Bridge) StopLogs(stream string) {
+	if sv := b.s.svc; sv != nil && sv.streams.stop(stream) {
+		return
+	}
 	d := b.s.docker
 	if d == nil {
 		return

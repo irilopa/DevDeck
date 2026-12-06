@@ -1,7 +1,7 @@
-import { createDockerMock, createMock, createNetMock } from './mock'
+import { createDockerMock, createMock, createNetMock, createServicesMock } from './mock'
 import type {
   AppState, ComposeActionName, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork,
-  DnsResult, DnsType, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+  AlertEvent, DnsResult, DnsType, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
 } from './types'
 
 // Contrato con el backend Go (internal/api.Bridge). Wails inyecta
@@ -41,6 +41,14 @@ interface Bound {
   CheckPort(host: string, port: number): Promise<PortCheck>
   PublicIP(): Promise<string>
   SetPublicIPEnabled(on: boolean): Promise<void>
+  ListServices(scope: string): Promise<ServiceUnit[]>
+  ServiceAction(scope: string, unit: string, action: string): Promise<void>
+  StartServiceLogs(scope: string, unit: string, tail: number): Promise<string>
+  ListEnv(): Promise<EnvVar[]>
+  ToolVersions(): Promise<ToolVersion[]>
+  GetSettings(): Promise<Settings>
+  SaveSettings(s: Settings): Promise<Settings>
+  Quit(): Promise<void>
 }
 interface WailsRuntime {
   EventsOn(name: string, cb: (...data: any[]) => void): () => void
@@ -65,6 +73,7 @@ const EV = {
   netSnapshot: 'net:snapshot',
   netSockets: 'net:sockets',
   netError: 'net:error',
+  alert: 'alert',
   pull: 'docker:pull',
   compose: 'docker:compose',
 } as const
@@ -109,6 +118,14 @@ export interface Backend {
   listCompose(): Promise<ComposeProject[]>
   composeAction(project: string, action: ComposeActionName): Promise<void>
   startComposeLogs(project: string, tail: number): Promise<string>
+  listServices(scope: Scope): Promise<ServiceUnit[]>
+  serviceAction(scope: Scope, unit: string, action: ServiceActionName): Promise<void>
+  startServiceLogs(scope: Scope, unit: string, tail: number): Promise<string>
+  listEnv(): Promise<EnvVar[]>
+  toolVersions(): Promise<ToolVersion[]>
+  getSettings(): Promise<Settings>
+  saveSettings(s: Settings): Promise<Settings>
+  onAlert(cb: (a: AlertEvent) => void): () => void
   networkRefresh(): Promise<void>
   pingHost(host: string, count: number): Promise<PingResult>
   lookupDns(host: string, type: DnsType): Promise<DnsResult>
@@ -134,7 +151,7 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     alive: (pid) => b.Alive(pid),
     onSnapshot: (cb) => rt.EventsOn(SNAPSHOT_EVENT, cb),
     onSnapshotError: (cb) => rt.EventsOn(SNAPSHOT_ERROR_EVENT, cb),
-    quit: () => rt.Quit(),
+    quit: () => void b.Quit(),
     dockerRefresh: () => b.DockerRefresh(),
     containerAction: (id, a) => b.ContainerAction(id, a),
     openTerminal: (id) => b.OpenTerminal(id),
@@ -161,6 +178,14 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     listCompose: () => b.ListCompose(),
     composeAction: (p, a) => b.ComposeAction(p, a),
     startComposeLogs: (p, tail) => b.StartComposeLogs(p, tail),
+    listServices: (sc) => b.ListServices(sc),
+    serviceAction: (sc, u, a) => b.ServiceAction(sc, u, a),
+    startServiceLogs: (sc, u, tail) => b.StartServiceLogs(sc, u, tail),
+    listEnv: () => b.ListEnv(),
+    toolVersions: () => b.ToolVersions(),
+    getSettings: () => b.GetSettings(),
+    saveSettings: (x) => b.SaveSettings(x),
+    onAlert: (cb) => rt.EventsOn(EV.alert, cb),
     networkRefresh: () => b.NetworkRefresh(),
     pingHost: (h, n) => b.PingHost(h, n),
     lookupDns: (h, t) => b.LookupDNS(h, t),
@@ -194,6 +219,7 @@ function mockBackend(): Backend {
   }
   const dk = createDockerMock()
   const nk = createNetMock()
+  const sv = createServicesMock(dk)
   const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms))
   return {
     mock: true,
@@ -223,7 +249,7 @@ function mockBackend(): Backend {
       return () => subs.delete(cb)
     },
     onSnapshotError: () => () => {},
-    quit: () => console.info('[mock] quit'),
+    quit: async () => console.info('[mock] quit'),
     dockerRefresh: async () => dk.refresh(),
     containerAction: (id, a) => dk.action(id, a),
     openTerminal: async (id) => console.info('[mock] terminal', id),
@@ -250,6 +276,14 @@ function mockBackend(): Backend {
     listCompose: async () => dk.compose(),
     composeAction: async (p, a) => dk.composeAction(p, a),
     startComposeLogs: async (p) => dk.startLogs(p),
+    listServices: async (sc) => sv.list(sc),
+    serviceAction: (sc, u, a) => sv.action(sc, u, a),
+    startServiceLogs: async (_sc, u) => sv.logs(u),
+    listEnv: async () => sv.env(),
+    toolVersions: async () => sv.tools(),
+    getSettings: async () => sv.settings(m.state),
+    saveSettings: async (x) => sv.save(m.state, x),
+    onAlert: (cb) => sv.onAlert(cb),
     networkRefresh: async () => nk.refresh(),
     pingHost: (h, n) => nk.ping(h, n),
     lookupDns: (h, t) => nk.dns(h, t),

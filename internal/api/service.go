@@ -52,13 +52,20 @@ type Service struct {
 
 	docker *dockerState
 	net    *netState
+	svc    *svcState
+	alerts *alertState
 
-	mu     sync.Mutex
-	root   context.Context
-	cancel context.CancelFunc
-	ctx    context.Context // contexto del muestreo activo
-	active string
-	wg     sync.WaitGroup
+	configPath string
+	quit       func() // lo fija main: cierra de verdad la aplicación (no solo oculta la ventana)
+	trayOK     bool
+
+	mu         sync.Mutex
+	root       context.Context
+	rootCancel context.CancelFunc
+	cancel     context.CancelFunc
+	ctx        context.Context // contexto del muestreo activo
+	active     string
+	wg         sync.WaitGroup
 }
 
 func NewService(mon Sampler, ctl sysmon.Controller, cfg *config.Holder, store Saver, emit Emitter, log *slog.Logger, version string) *Service {
@@ -67,8 +74,8 @@ func NewService(mon Sampler, ctl sysmon.Controller, cfg *config.Holder, store Sa
 		// La primera lectura de CPU es un delta desde que se creó la fuente: sin
 		// esta espera daría 0 %.
 		warmup: 700 * time.Millisecond,
-		root:   context.Background(),
 	}
+	s.root, s.rootCancel = context.WithCancel(context.Background())
 	s.interval = func() time.Duration { return time.Duration(s.cfg.Get().RefreshSeconds) * time.Second }
 	s.starters = map[string]func(context.Context){"dashboard": s.dashboardLoop}
 	return s
@@ -77,14 +84,40 @@ func NewService(mon Sampler, ctl sysmon.Controller, cfg *config.Holder, store Sa
 // Startup recibe el contexto de la aplicación; se cancela al cerrar.
 func (s *Service) Startup(ctx context.Context) {
 	s.mu.Lock()
-	s.root = ctx
+	if s.rootCancel != nil {
+		s.rootCancel()
+	}
+	s.root, s.rootCancel = context.WithCancel(ctx)
+	root := s.root
 	s.mu.Unlock()
+	s.startAlerts(root)
 }
 
-// Shutdown detiene el muestreo y espera a que termine su goroutine.
+// Shutdown cancela todo el trabajo en segundo plano (muestreo, descargas,
+// operaciones de Compose, alertas…) y espera a que termine.
 func (s *Service) Shutdown() {
 	s.stop()
+	s.mu.Lock()
+	cancel := s.rootCancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 	s.wg.Wait()
+}
+
+// SetQuit registra la función que cierra de verdad la aplicación.
+func (s *Service) SetQuit(f func()) { s.quit = f }
+
+// SetTrayAvailable indica si hay bandeja del sistema en esta sesión.
+func (s *Service) SetTrayAvailable(ok bool) { s.mu.Lock(); s.trayOK = ok; s.mu.Unlock() }
+
+// HideOnClose dice si cerrar la ventana debe ocultarla en lugar de salir.
+func (s *Service) HideOnClose() bool {
+	s.mu.Lock()
+	ok := s.trayOK
+	s.mu.Unlock()
+	return ok && s.cfg.Get().MinimizeToTray
 }
 
 // stop cancela el muestreo activo sin esperar.
@@ -167,6 +200,13 @@ func (b *Bridge) Refresh() {
 		defer s.wg.Done()
 		s.sample(ctx)
 	}()
+}
+
+// Quit cierra la aplicación aunque esté activa la opción de minimizar a la bandeja.
+func (b *Bridge) Quit() {
+	if b.s.quit != nil {
+		b.s.quit()
+	}
 }
 
 func (b *Bridge) Terminate(pid int32) error { return b.s.ctl.Terminate(pid) }

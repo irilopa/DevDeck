@@ -99,3 +99,15 @@ export interface PingResult { sent: number; received: number; lossPct: number; m
 export interface DnsResult { type: string; records: string[]; elapsedMs: number }
 export interface PortCheck { open: boolean; reason: 'open' | 'refused' | 'timeout' | 'unreachable' | 'dns' | 'error'; latencyMs: number; detail: string }
 export type DnsType = 'A' | 'AAAA' | 'MX' | 'NS' | 'TXT' | 'CNAME'
+
+export type Scope = 'system' | 'user'
+export interface ServiceUnit { name: string; description: string; load: string; active: string; sub: string; enabled: string }
+export type ServiceActionName = 'start' | 'stop' | 'restart' | 'enable' | 'disable'
+export interface EnvVar { name: string; value: string; secret: boolean }
+export interface ToolVersion { name: string; version: string; path: string; found: boolean }
+export interface Settings {
+  theme: ThemeSetting; refreshSeconds: number; cpu: number; ram: number; disk: number
+  minimizeToTray: boolean; notifications: boolean; publicIpEnabled: boolean
+  trayAvailable: boolean; configPath: string
+}
+export interface AlertEvent { key: string; label: string; value: number; threshold: number; title: string; body: string }
