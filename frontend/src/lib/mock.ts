@@ -1,4 +1,5 @@
 import type {
+  DnsResult, DnsType, ListenPort, NetConn, NetIface, NetSnapshot, NetSockets, PingResult, PortCheck,
   AppState, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork, DockerStatus, DockerVolume,
   LogBatch, LogEnd, NetworkDetail, Proc, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
 } from './types'
@@ -66,7 +67,7 @@ export function createMock(intervalSec = 2) {
   // Precarga historial para que la gráfica no empiece vacía en dev.
   for (let i = 0; i < 90; i++) tick()
 
-  const state: AppState = { theme: 'dark', refreshSeconds: intervalSec, lastTab: 'dashboard', version: 'dev' }
+  const state: AppState = { theme: 'dark', refreshSeconds: intervalSec, lastTab: 'dashboard', version: 'dev', publicIpEnabled: false }
   return { tick, state, killed: new Set<number>() }
 }
 
@@ -298,6 +299,98 @@ export function createDockerMock() {
       }, 1400)
     },
     on<K extends keyof DockerEvents>(k: K, cb: (v: DockerEvents[K]) => void) {
+      subs[k].add(cb)
+      return () => void subs[k].delete(cb)
+    },
+  }
+}
+
+
+// Simulador de la pestaña Red. `?net=empty` muestra los estados vacíos.
+type NetEvents = { snapshot: NetSnapshot; sockets: NetSockets; error: string }
+
+export function createNetMock() {
+  const mode = new URLSearchParams(location.search).get('net') ?? 'ok'
+  const subs: { [K in keyof NetEvents]: Set<(v: NetEvents[K]) => void> } = { snapshot: new Set(), sockets: new Set(), error: new Set() }
+  const emit = <K extends keyof NetEvents>(k: K, v: NetEvents[K]) => subs[k].forEach((cb) => cb(v))
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const CAP = 120
+
+  const defs = [
+    { name: 'wlp3s0', virtual: false, addrs: ['192.168.1.42/24', 'fe80::1c2:3ff:fe4a:5b6c/64'], base: 900_000 },
+    { name: 'enp5s0', virtual: false, addrs: [], base: 0, up: false },
+    { name: 'docker0', virtual: true, addrs: ['172.17.0.1/16'], base: 20_000 },
+    { name: 'br-3f2a9c1d', virtual: true, addrs: ['172.18.0.1/16'], base: 60_000 },
+    { name: 'lo', virtual: false, loopback: true, addrs: ['127.0.0.1/8'], base: 5_000 },
+  ]
+  const ifaces: NetIface[] = defs.map((d) => ({
+    name: d.name, up: d.up ?? true, loopback: d.loopback ?? false, virtual: d.virtual, mac: '3c:6a:a7:12:34:56', mtu: 1500, addrs: d.addrs,
+    rxBytes: 0, txBytes: 0, rxRate: 0, txRate: 0, rxHist: [], txHist: [],
+  }))
+  let tick = 0
+  const snapshot = (): NetSnapshot => {
+    tick++
+    for (const [i, f] of ifaces.entries()) {
+      const base = defs[i].base * (f.up ? 1 : 0)
+      const wave = 1 + 0.6 * Math.sin(tick / 6 + i)
+      f.rxRate = base * wave * (0.6 + Math.random() * 0.8) * (tick % 23 === 0 ? 6 : 1)
+      f.txRate = base * 0.25 * wave * (0.5 + Math.random())
+      f.rxBytes += f.rxRate
+      f.txBytes += f.txRate
+      f.rxHist = [...f.rxHist, f.rxRate].slice(-CAP)
+      f.txHist = [...f.txHist, f.txRate].slice(-CAP)
+    }
+    return { at: Date.now(), ifaces: structuredClone(ifaces), localIps: ['192.168.1.42'], historyLen: CAP, intervalSec: 2 }
+  }
+
+  const lp = (port: number, process: string, pid: number, exposed: boolean, proto = 'tcp'): ListenPort => ({
+    proto, port, addrs: exposed ? ['0.0.0.0', '::'] : ['127.0.0.1'], pid, process, exposed,
+  })
+  const sockets = (): NetSockets => mode === 'empty' ? { listening: [], conns: [], truncated: false } : {
+    listening: [lp(22, '', 0, true), lp(53, 'systemd-resolved', 812, false), lp(631, 'cupsd', 1120, false), lp(3000, 'node', 20411, true), lp(5353, 'avahi-daemon', 902, true, 'udp'),
+      lp(5432, 'postgres', 1885, false), lp(8080, 'java', 30112, true), lp(9229, 'node', 20411, false)],
+    conns: ([
+      ['brave', 'ESTABLISHED', '192.168.1.42:51822', '142.250.184.78:443'], ['brave', 'ESTABLISHED', '192.168.1.42:51830', '151.101.1.69:443'],
+      ['slack', 'ESTABLISHED', '192.168.1.42:44210', '3.121.18.7:443'], ['code', 'ESTABLISHED', '127.0.0.1:38111', '127.0.0.1:3000'],
+      ['node', 'ESTABLISHED', '127.0.0.1:3000', '127.0.0.1:38111'], ['brave', 'TIME_WAIT', '192.168.1.42:51700', '104.18.4.1:443'],
+      ['', 'CLOSE_WAIT', '192.168.1.42:39000', '34.107.243.93:443'],
+    ] as const).map(([process, state, local, remote]) => ({ proto: 'tcp', process, state, local, remote, pid: process ? 1000 : 0 }) as NetConn),
+    truncated: false,
+  }
+
+  let timer: ReturnType<typeof setInterval> | undefined
+  const start = () => {
+    emit('snapshot', snapshot())
+    emit('sockets', sockets())
+    timer = setInterval(() => emit('snapshot', snapshot()), 2000)
+  }
+  return {
+    start,
+    stop() { clearInterval(timer); timer = undefined },
+    refresh() { emit('snapshot', snapshot()); emit('sockets', sockets()) },
+    async ping(host: string, count: number): Promise<PingResult> {
+      await wait(900)
+      if (host.endsWith('.bad')) throw new Error('ping falló: ping: ' + host + ': Name or service not known')
+      const lost = host === '10.255.255.1' ? count : 0
+      return { sent: count, received: count - lost, lossPct: (lost / count) * 100, minMs: lost ? 0 : 11.2, avgMs: lost ? 0 : 12.5, maxMs: lost ? 0 : 14.1, output: `${count} packets transmitted, ${count - lost} received, ${(lost / count) * 100}% packet loss, time ${count * 1000}ms` }
+    },
+    async dns(host: string, type: DnsType): Promise<DnsResult> {
+      await wait(400)
+      const recs: Record<DnsType, string[]> = { A: ['93.184.216.34'], AAAA: ['2606:2800:220:1:248:1893:25c8:1946'], MX: ['10 mail.' + host + '.'], NS: ['ns1.' + host + '.', 'ns2.' + host + '.'], TXT: ['v=spf1 -all'], CNAME: [] }
+      return { type, records: host.endsWith('.bad') ? [] : recs[type], elapsedMs: 23.4 }
+    },
+    async port(host: string, port: number): Promise<PortCheck> {
+      await wait(500)
+      if (port === 443 || port === 22) return { open: true, reason: 'open', latencyMs: 18.7, detail: '' }
+      if (port === 8081) return { open: false, reason: 'timeout', latencyMs: 4000, detail: 'i/o timeout' }
+      return { open: false, reason: 'refused', latencyMs: 1.2, detail: `dial tcp ${host}:${port}: connect: connection refused` }
+    },
+    async publicIp(enabled: boolean) {
+      if (!enabled) throw new Error('la consulta de IP pública está desactivada')
+      await wait(500)
+      return '203.0.113.7'
+    },
+    on<K extends keyof NetEvents>(k: K, cb: (v: NetEvents[K]) => void) {
       subs[k].add(cb)
       return () => void subs[k].delete(cb)
     },

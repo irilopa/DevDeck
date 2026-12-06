@@ -27,6 +27,7 @@ export interface AppState {
   refreshSeconds: number
   lastTab: string
   version: string
+  publicIpEnabled: boolean
 }
 
 export type TabId = 'dashboard' | 'docker' | 'network' | 'services' | 'settings'
@@ -85,3 +86,16 @@ export interface ComposeProject {
   name: string; workingDir: string; files: string[]; services: string[]; running: number; total: number; busy: boolean
 }
 export interface ComposeEvent { project: string; action: string; state: 'running' | 'ok' | 'error'; output?: string; error?: string }
+
+export interface NetIface {
+  name: string; up: boolean; loopback: boolean; virtual: boolean; mac: string; mtu: number; addrs: string[]
+  rxBytes: number; txBytes: number; rxRate: number; txRate: number; rxHist: number[]; txHist: number[]
+}
+export interface NetSnapshot { at: number; ifaces: NetIface[]; localIps: string[]; historyLen: number; intervalSec: number; warning?: string }
+export interface ListenPort { proto: string; port: number; addrs: string[]; pid: number; process: string; exposed: boolean }
+export interface NetConn { proto: string; local: string; remote: string; state: string; pid: number; process: string }
+export interface NetSockets { listening: ListenPort[]; conns: NetConn[]; truncated: boolean }
+export interface PingResult { sent: number; received: number; lossPct: number; minMs: number; avgMs: number; maxMs: number; output: string }
+export interface DnsResult { type: string; records: string[]; elapsedMs: number }
+export interface PortCheck { open: boolean; reason: 'open' | 'refused' | 'timeout' | 'unreachable' | 'dns' | 'error'; latencyMs: number; detail: string }
+export type DnsType = 'A' | 'AAAA' | 'MX' | 'NS' | 'TXT' | 'CNAME'

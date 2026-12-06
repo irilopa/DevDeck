@@ -19,6 +19,7 @@ import (
 	"github.com/ivan/devdeck/internal/config"
 	"github.com/ivan/devdeck/internal/dockerx"
 	"github.com/ivan/devdeck/internal/logging"
+	"github.com/ivan/devdeck/internal/netmon"
 	"github.com/ivan/devdeck/internal/sysmon"
 )
 
@@ -79,6 +80,7 @@ func run() error {
 	plat := &wailsPlatform{}
 	svc.EnableDocker(dc, plat)
 	svc.EnableCompose(dockerx.NewExecCompose())
+	svc.EnableNetwork(netmon.NewMonitor(netmon.NewGopsutilSource()), netmon.NewTools())
 
 	dist, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {

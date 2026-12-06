@@ -3,10 +3,12 @@
   import ConfirmHost from './components/ConfirmHost.svelte'
   import Dashboard from './components/Dashboard.svelte'
   import Docker from './components/Docker.svelte'
+  import NetworkTab from './components/NetworkTab.svelte'
   import Placeholder from './components/Placeholder.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import Toasts from './components/Toasts.svelte'
   import { attachDocker } from './lib/docker.svelte'
+  import { attachNet } from './lib/net.svelte'
   import { backend } from './lib/session'
   import { t, type Key } from './lib/i18n'
   import type { Snapshot, TabId, ThemeSetting } from './lib/types'
@@ -49,7 +51,7 @@
   function onkey(e: KeyboardEvent) {
     if (e.key === 'F5') {
       e.preventDefault() // sin esto el webview recargaría toda la página
-      void (tab === 'docker' ? backend.dockerRefresh() : backend.refresh())
+      void (tab === 'docker' ? backend.dockerRefresh() : tab === 'network' ? backend.networkRefresh() : backend.refresh())
     } else if (e.ctrlKey && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       window.dispatchEvent(new Event('devdeck:find')) // lo atiende la pestaña que tenga búsqueda
@@ -66,6 +68,7 @@
     })
     const off2 = backend.onSnapshotError((m) => (snapError = m))
     const off3 = attachDocker(backend)
+    const off4 = attachNet(backend)
     void backend.getState().then((st) => {
       applyTheme(st.theme)
       tab = (st.lastTab as TabId) || 'dashboard'
@@ -75,6 +78,7 @@
       off1()
       off2()
       off3()
+      off4()
     }
   })
 </script>
@@ -90,6 +94,8 @@
         <Dashboard {snap} error={snapError} />
       {:else if tab === 'docker'}
         <Docker />
+      {:else if tab === 'network'}
+        <NetworkTab />
       {:else}
         <Placeholder {tab} />
       {/if}

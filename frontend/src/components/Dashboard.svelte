@@ -1,9 +1,8 @@
 <script lang="ts">
   import { backend } from '../lib/session'
-  import { confirmDialog } from '../lib/confirm.svelte'
   import { bytes, clock, level, percent, uptime } from '../lib/format'
   import { t } from '../lib/i18n'
-  import { toast } from '../lib/toast.svelte'
+  import { endProcessFlow } from '../lib/proc'
   import type { Proc, Snapshot } from '../lib/types'
   import Chart from './Chart.svelte'
   import CoreBars from './CoreBars.svelte'
@@ -16,37 +15,7 @@
   const secs = $derived((snap?.intervalSec ?? 2) * cap)
   const fmtLoad = (l: number) => l.toFixed(2)
 
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-  async function endProcess(p: Proc) {
-    const ok = await confirmDialog({
-      title: t('proc.end.title'),
-      message: t('proc.end.msg', p.name, p.pid),
-      confirmLabel: t('proc.end'),
-      danger: true,
-    })
-    if (!ok) return
-    try {
-      await backend.terminate(p.pid)
-    } catch (e) {
-      toast(t('proc.error', String(e instanceof Error ? e.message : e)))
-      return
-    }
-    await sleep(3000)
-    if (!(await backend.alive(p.pid))) return
-    const force = await confirmDialog({
-      title: t('proc.kill.title'),
-      message: t('proc.kill.msg', p.name, p.pid),
-      confirmLabel: t('proc.kill'),
-      danger: true,
-    })
-    if (!force) return
-    try {
-      await backend.kill(p.pid)
-    } catch (e) {
-      toast(t('proc.error', String(e instanceof Error ? e.message : e)))
-    }
-  }
+  const endProcess = (p: Proc) => void endProcessFlow(p.name, p.pid)
 </script>
 
 <header class="head">

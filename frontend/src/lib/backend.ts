@@ -1,7 +1,7 @@
-import { createDockerMock, createMock } from './mock'
+import { createDockerMock, createMock, createNetMock } from './mock'
 import type {
   AppState, ComposeActionName, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork,
-  DockerStatus, DockerVolume, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+  DnsResult, DnsType, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
 } from './types'
 
 // Contrato con el backend Go (internal/api.Bridge). Wails inyecta
@@ -35,6 +35,12 @@ interface Bound {
   ListCompose(): Promise<ComposeProject[]>
   ComposeAction(project: string, action: string): Promise<void>
   StartComposeLogs(project: string, tail: number): Promise<string>
+  NetworkRefresh(): Promise<void>
+  PingHost(host: string, count: number): Promise<PingResult>
+  LookupDNS(host: string, rtype: string): Promise<DnsResult>
+  CheckPort(host: string, port: number): Promise<PortCheck>
+  PublicIP(): Promise<string>
+  SetPublicIPEnabled(on: boolean): Promise<void>
 }
 interface WailsRuntime {
   EventsOn(name: string, cb: (...data: any[]) => void): () => void
@@ -56,6 +62,9 @@ const EV = {
   logs: 'docker:logs',
   logsEnd: 'docker:logs:end',
   changed: 'docker:changed',
+  netSnapshot: 'net:snapshot',
+  netSockets: 'net:sockets',
+  netError: 'net:error',
   pull: 'docker:pull',
   compose: 'docker:compose',
 } as const
@@ -100,6 +109,15 @@ export interface Backend {
   listCompose(): Promise<ComposeProject[]>
   composeAction(project: string, action: ComposeActionName): Promise<void>
   startComposeLogs(project: string, tail: number): Promise<string>
+  networkRefresh(): Promise<void>
+  pingHost(host: string, count: number): Promise<PingResult>
+  lookupDns(host: string, type: DnsType): Promise<DnsResult>
+  checkPort(host: string, port: number): Promise<PortCheck>
+  publicIp(): Promise<string>
+  setPublicIpEnabled(on: boolean): Promise<void>
+  onNetSnapshot(cb: (s: NetSnapshot) => void): () => void
+  onNetSockets(cb: (s: NetSockets) => void): () => void
+  onNetError(cb: (msg: string) => void): () => void
   onDockerChanged(cb: () => void): () => void
   onDockerPull(cb: (p: PullProgress) => void): () => void
   onDockerCompose(cb: (e: ComposeEvent) => void): () => void
@@ -143,6 +161,15 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     listCompose: () => b.ListCompose(),
     composeAction: (p, a) => b.ComposeAction(p, a),
     startComposeLogs: (p, tail) => b.StartComposeLogs(p, tail),
+    networkRefresh: () => b.NetworkRefresh(),
+    pingHost: (h, n) => b.PingHost(h, n),
+    lookupDns: (h, t) => b.LookupDNS(h, t),
+    checkPort: (h, p) => b.CheckPort(h, p),
+    publicIp: () => b.PublicIP(),
+    setPublicIpEnabled: (on) => b.SetPublicIPEnabled(on),
+    onNetSnapshot: (cb) => rt.EventsOn(EV.netSnapshot, cb),
+    onNetSockets: (cb) => rt.EventsOn(EV.netSockets, cb),
+    onNetError: (cb) => rt.EventsOn(EV.netError, cb),
     onDockerChanged: (cb) => rt.EventsOn(EV.changed, cb),
     onDockerPull: (cb) => rt.EventsOn(EV.pull, cb),
     onDockerCompose: (cb) => rt.EventsOn(EV.compose, cb),
@@ -166,6 +193,7 @@ function mockBackend(): Backend {
     timer = undefined
   }
   const dk = createDockerMock()
+  const nk = createNetMock()
   const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms))
   return {
     mock: true,
@@ -176,6 +204,8 @@ function mockBackend(): Backend {
       else stop()
       if (id === 'docker') dk.start()
       else dk.stop()
+      if (id === 'network') nk.start()
+      else nk.stop()
     },
     refresh: async () => emit(),
     terminate: async (pid) => {
@@ -220,6 +250,15 @@ function mockBackend(): Backend {
     listCompose: async () => dk.compose(),
     composeAction: async (p, a) => dk.composeAction(p, a),
     startComposeLogs: async (p) => dk.startLogs(p),
+    networkRefresh: async () => nk.refresh(),
+    pingHost: (h, n) => nk.ping(h, n),
+    lookupDns: (h, t) => nk.dns(h, t),
+    checkPort: (h, p) => nk.port(h, p),
+    publicIp: () => nk.publicIp(m.state.publicIpEnabled),
+    setPublicIpEnabled: async (on) => void (m.state.publicIpEnabled = on),
+    onNetSnapshot: (cb) => nk.on('snapshot', cb),
+    onNetSockets: (cb) => nk.on('sockets', cb),
+    onNetError: (cb) => nk.on('error', cb),
     onDockerChanged: (cb) => dk.on('changed', cb),
     onDockerPull: (cb) => dk.on('pull', cb),
     onDockerCompose: (cb) => dk.on('compose', cb),

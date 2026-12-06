@@ -63,10 +63,11 @@ type SnapshotDTO struct {
 
 // State es lo que el frontend necesita al arrancar.
 type State struct {
-	Theme          string `json:"theme"`
-	RefreshSeconds int    `json:"refreshSeconds"`
-	LastTab        string `json:"lastTab"`
-	Version        string `json:"version"`
+	Theme           string `json:"theme"`
+	RefreshSeconds  int    `json:"refreshSeconds"`
+	LastTab         string `json:"lastTab"`
+	Version         string `json:"version"`
+	PublicIPEnabled bool   `json:"publicIpEnabled"`
 }
 
 // nonNil evita que Go serialice un slice nil como null, que el frontend
