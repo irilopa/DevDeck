@@ -4,10 +4,18 @@
   import { t } from '../lib/i18n'
   import { appendLines, highlight, logFileName, matches, MAX_LINES, MAX_RENDER, shortTime, toPlainText } from '../lib/logs'
   import { toast } from '../lib/toast.svelte'
-  import type { Container, LogBatch, LogLine } from '../lib/types'
+  import type { LogBatch, LogLine } from '../lib/types'
   import Icon from './Icon.svelte'
 
-  let { container, onclose }: { container: Container; onclose: () => void } = $props()
+  interface Props {
+    title: string
+    subtitle: string
+    /** Nombre usado en la etiqueta accesible y en el fichero guardado. */
+    name: string
+    open: (tail: number) => Promise<string>
+    onclose: () => void
+  }
+  let { title, subtitle, name, open, onclose }: Props = $props()
 
   // $state.raw: hasta 5000 objetos de línea no necesitan proxies reactivos.
   let lines = $state.raw<LogLine[]>([])
@@ -64,8 +72,7 @@
     }
     window.addEventListener('devdeck:find', onfind)
 
-    backend
-      .startLogs(container.id, 500)
+    open(500)
       .then((id) => {
         if (!alive) {
           void backend.stopLogs(id)
@@ -98,7 +105,7 @@
   }
   async function save() {
     try {
-      const path = await backend.saveText(logFileName(container.name), toPlainText(lines))
+      const path = await backend.saveText(logFileName(name), toPlainText(lines))
       if (path) toast(t('logs.saved', path), 4000, 'info')
     } catch (e) {
       toast(String(e instanceof Error ? e.message : e))
@@ -119,8 +126,8 @@
 <header class="top">
   <button type="button" class="btn back" onclick={onclose} aria-label={t('logs.back')} title={t('logs.back')}><Icon name="back" size={18} /></button>
   <div class="heading">
-    <h1>{t('logs.title', container.name)}</h1>
-    <p class="caption num">{container.image} · {container.shortId}</p>
+    <h1>{title}</h1>
+    <p class="caption num">{subtitle}</p>
   </div>
   <p class="state caption" class:live={!ended}>
     <span class="dot" aria-hidden="true"></span>{ended ? t('logs.ended') : t('logs.live')} · {t('logs.lines', lines.length)}
@@ -145,7 +152,7 @@
 {#if visible.length > shown.length}<p class="banner caption">{t('logs.shown', shown.length, visible.length)}</p>{/if}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -- región desplazable: el foco permite usar el teclado para recorrerla -->
-<div class="body num" bind:this={bodyEl} {onscroll} role="log" aria-label={t('logs.region', container.name)} aria-live="off" tabindex="0">
+<div class="body num" bind:this={bodyEl} {onscroll} role="log" aria-label={t('logs.region', name)} aria-live="off" tabindex="0">
   {#each shown as l, i (i)}
     <div class="line" class:err={l.err}>
       <span class="ts">{shortTime(l.ts)}</span>

@@ -147,6 +147,19 @@ func (r *recorder) all(name string) []event {
 	return out
 }
 
+func toMap(t *testing.T, v any) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
 func newDockerService(t *testing.T) (*Service, *recorder, *fakeDocker, *fakePlatform) {
 	t.Helper()
 	s, rec, _ := newTestService(t, &fakeSampler{})

@@ -23,6 +23,11 @@
     <form method="dialog">
       <h1 id="cd-title">{confirmState.req.title}</h1>
       <p id="cd-msg">{confirmState.req.message}</p>
+      {#if confirmState.req.items?.length}
+        <ul class="items num" aria-label={confirmState.req.title}>
+          {#each confirmState.req.items as it}<li>{it}</li>{/each}
+        </ul>
+      {/if}
       <div class="actions">
         <!-- La acción segura lleva el foco inicial (guía de diálogos nativos). -->
         <!-- svelte-ignore a11y_autofocus -->
@@ -44,7 +49,9 @@
   dialog:modal { overscroll-behavior: contain; }
   dialog::backdrop { background: rgb(4 6 10 / 0.6); overflow: hidden; overscroll-behavior: contain; }
   h1 { font-size: var(--fs-title); font-weight: 650; margin-block-end: 8px; }
-  p { color: var(--text-muted); margin-block-end: 24px; }
+  p { color: var(--text-muted); margin-block-end: 16px; }
+  .items { max-block-size: 180px; overflow: auto; margin: 0 0 24px; padding: 8px 12px; list-style: none; background: var(--bg); border: 1px solid var(--outline); border-radius: var(--radius-s); font-size: var(--fs-caption); }
+  .items li { padding: 2px 0; overflow-wrap: anywhere; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   .btn {
     min-block-size: var(--hit); padding: 0 18px;

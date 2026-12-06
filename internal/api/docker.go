@@ -19,6 +19,7 @@ const (
 	EventDockerStats      = "docker:stats"
 	EventDockerLogs       = "docker:logs"
 	EventDockerLogsEnd    = "docker:logs:end"
+	EventDockerChanged    = "docker:changed" // algo cambió en el daemon: recargar la lista visible
 
 	maxLogStreams = 4
 	maxLogTail    = 5000
@@ -36,8 +37,13 @@ type Platform interface {
 }
 
 type dockerState struct {
-	client dockerx.Client
-	plat   Platform
+	client  dockerx.Client
+	res     dockerx.Resources // nil si el cliente no gestiona imágenes, volúmenes ni redes
+	compose dockerx.Compose   // nil hasta EnableCompose
+	plat    Platform
+
+	busy  map[string]bool // proyectos con una operación de Compose en curso
+	pulls map[string]context.CancelFunc
 
 	// tiempos inyectables para los tests
 	watchCfg   dockerx.WatchConfig
@@ -55,8 +61,10 @@ type dockerState struct {
 // EnableDocker habilita la pestaña Docker. Sin llamarlo, la pestaña informa
 // de que no está disponible.
 func (s *Service) EnableDocker(c dockerx.Client, p Platform) {
+	res, _ := c.(dockerx.Resources)
 	s.docker = &dockerState{
-		client: c, plat: p,
+		client: c, res: res, plat: p,
+		busy: map[string]bool{}, pulls: map[string]context.CancelFunc{},
 		watchCfg: dockerx.DefaultWatch, statsEvery: time.Second, pingRetry: 5 * time.Second,
 		refresh: make(chan struct{}, 1),
 		logs:    map[string]context.CancelFunc{},
@@ -157,10 +165,12 @@ func (s *Service) dockerSession(ctx context.Context) {
 			if !ok || !refresh() {
 				return
 			}
+			s.emit.Emit(EventDockerChanged, nil)
 		case <-d.refresh:
 			if !refresh() {
 				return
 			}
+			s.emit.Emit(EventDockerChanged, nil)
 		case <-ticker.C:
 			if snap := hub.Snapshot(); len(snap) > 0 {
 				s.emit.Emit(EventDockerStats, toStatDTOs(snap))
@@ -256,14 +266,22 @@ func (b *Bridge) SaveText(suggestedName, content string) (string, error) {
 // StartLogs abre un flujo de logs y devuelve su identificador. Las líneas
 // llegan por eventos en lotes para no saturar el puente con una llamada por línea.
 func (b *Bridge) StartLogs(id string, tail int) (string, error) {
-	s := b.s
-	d := s.docker
+	d := b.s.docker
 	if d == nil {
 		return "", errDockerOff
 	}
 	if !dockerx.ValidID(id) {
 		return "", fmt.Errorf("identificador de contenedor no válido: %q", id)
 	}
+	return b.s.startStream(tail, func(ctx context.Context, tail int) (dockerx.LogReader, error) {
+		return d.client.Logs(ctx, id, tail)
+	})
+}
+
+// startStream registra un flujo de líneas (contenedor o proyecto Compose) ligado
+// a la pestaña Docker, con límite de flujos simultáneos.
+func (s *Service) startStream(tail int, open func(context.Context, int) (dockerx.LogReader, error)) (string, error) {
+	d := s.docker
 	if tail <= 0 {
 		tail = defaultTail
 	}
@@ -285,7 +303,7 @@ func (b *Bridge) StartLogs(id string, tail int) (string, error) {
 	d.logs[stream] = cancel
 	d.mu.Unlock()
 
-	reader, err := d.client.Logs(lctx, id, tail)
+	reader, err := open(lctx, tail)
 	if err != nil {
 		cancel()
 		d.mu.Lock()

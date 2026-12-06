@@ -27,6 +27,9 @@ func ContainerFrom(s container.Summary) Container {
 	return Container{
 		ID: s.ID, Name: name, Image: s.Image, State: s.State, Status: s.Status,
 		Ports: FormatPorts(s.Ports), Project: s.Labels["com.docker.compose.project"], Created: s.Created,
+		Service:     s.Labels["com.docker.compose.service"],
+		WorkingDir:  s.Labels["com.docker.compose.project.working_dir"],
+		ConfigFiles: splitFiles(s.Labels["com.docker.compose.project.config_files"]),
 	}
 }
 
@@ -131,4 +134,14 @@ func ParseLogLine(raw string, isErr bool) LogLine {
 		}
 	}
 	return LogLine{Err: isErr, Text: raw}
+}
+
+func splitFiles(v string) []string {
+	var out []string
+	for _, f := range strings.Split(v, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }

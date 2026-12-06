@@ -3,6 +3,8 @@ export interface ConfirmRequest {
   message: string
   confirmLabel: string
   danger?: boolean
+  /** Elementos que se verán en una lista desplazable, para que quede claro qué se elimina. */
+  items?: string[]
 }
 
 // Estado compartido con <ConfirmHost/>. Solo hay un diálogo a la vez; una

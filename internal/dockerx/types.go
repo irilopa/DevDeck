@@ -17,6 +17,11 @@ type Container struct {
 	Ports   []string
 	Project string // proyecto de Docker Compose, si lo hay
 	Created int64
+
+	// Etiquetas de Compose: de dónde salió el contenedor.
+	Service     string
+	WorkingDir  string
+	ConfigFiles []string
 }
 
 type Stat struct {
@@ -98,4 +103,17 @@ func (u unavailable) Events(context.Context) (<-chan Event, <-chan error) {
 	ev, errs := make(chan Event), make(chan error, 1)
 	errs <- u.err
 	return ev, errs
+}
+
+func (u unavailable) Images(context.Context) ([]Image, error) { return nil, u.err }
+func (u unavailable) PullImage(context.Context, string, func(PullEvent)) error {
+	return u.err
+}
+func (u unavailable) RemoveImage(context.Context, string) error   { return u.err }
+func (u unavailable) Volumes(context.Context) ([]Volume, error)   { return nil, u.err }
+func (u unavailable) RemoveVolume(context.Context, string) error  { return u.err }
+func (u unavailable) Networks(context.Context) ([]Network, error) { return nil, u.err }
+func (u unavailable) RemoveNetwork(context.Context, string) error { return u.err }
+func (u unavailable) InspectNetwork(context.Context, string) (NetworkDetail, error) {
+	return NetworkDetail{}, u.err
 }

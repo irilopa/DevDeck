@@ -1,5 +1,8 @@
 import { createDockerMock, createMock } from './mock'
-import type { AppState, Container, ContainerAction, ContainerStat, DockerStatus, LogBatch, LogEnd, Snapshot } from './types'
+import type {
+  AppState, ComposeActionName, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork,
+  DockerStatus, DockerVolume, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+} from './types'
 
 // Contrato con el backend Go (internal/api.Bridge). Wails inyecta
 // `window.go.api.Bridge.*` y `window.runtime`; fuera de Wails se usa el simulador.
@@ -18,6 +21,20 @@ interface Bound {
   SaveText(suggestedName: string, content: string): Promise<string>
   StartLogs(id: string, tail: number): Promise<string>
   StopLogs(stream: string): Promise<void>
+  ListImages(): Promise<DockerImage[]>
+  ListVolumes(): Promise<DockerVolume[]>
+  ListNetworks(): Promise<DockerNetwork[]>
+  InspectNetwork(id: string): Promise<NetworkDetail>
+  RemoveImage(id: string): Promise<void>
+  RemoveVolume(name: string): Promise<void>
+  RemoveNetwork(id: string): Promise<void>
+  PullImage(ref: string): Promise<void>
+  CancelPull(ref: string): Promise<void>
+  PrunePreview(kind: string): Promise<PrunePreview>
+  PruneApply(kind: string, ids: string[]): Promise<PruneResult>
+  ListCompose(): Promise<ComposeProject[]>
+  ComposeAction(project: string, action: string): Promise<void>
+  StartComposeLogs(project: string, tail: number): Promise<string>
 }
 interface WailsRuntime {
   EventsOn(name: string, cb: (...data: any[]) => void): () => void
@@ -38,6 +55,9 @@ const EV = {
   stats: 'docker:stats',
   logs: 'docker:logs',
   logsEnd: 'docker:logs:end',
+  changed: 'docker:changed',
+  pull: 'docker:pull',
+  compose: 'docker:compose',
 } as const
 
 export interface Backend {
@@ -65,6 +85,24 @@ export interface Backend {
   onDockerStats(cb: (s: Record<string, ContainerStat>) => void): () => void
   onDockerLogs(cb: (b: LogBatch) => void): () => void
   onDockerLogsEnd(cb: (e: LogEnd) => void): () => void
+
+  listImages(): Promise<DockerImage[]>
+  listVolumes(): Promise<DockerVolume[]>
+  listNetworks(): Promise<DockerNetwork[]>
+  inspectNetwork(id: string): Promise<NetworkDetail>
+  removeImage(id: string): Promise<void>
+  removeVolume(name: string): Promise<void>
+  removeNetwork(id: string): Promise<void>
+  pullImage(ref: string): Promise<void>
+  cancelPull(ref: string): Promise<void>
+  prunePreview(kind: PruneKind): Promise<PrunePreview>
+  pruneApply(kind: PruneKind, ids: string[]): Promise<PruneResult>
+  listCompose(): Promise<ComposeProject[]>
+  composeAction(project: string, action: ComposeActionName): Promise<void>
+  startComposeLogs(project: string, tail: number): Promise<string>
+  onDockerChanged(cb: () => void): () => void
+  onDockerPull(cb: (p: PullProgress) => void): () => void
+  onDockerCompose(cb: (e: ComposeEvent) => void): () => void
 }
 
 function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
@@ -91,6 +129,23 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     onDockerStats: (cb) => rt.EventsOn(EV.stats, cb),
     onDockerLogs: (cb) => rt.EventsOn(EV.logs, cb),
     onDockerLogsEnd: (cb) => rt.EventsOn(EV.logsEnd, cb),
+    listImages: () => b.ListImages(),
+    listVolumes: () => b.ListVolumes(),
+    listNetworks: () => b.ListNetworks(),
+    inspectNetwork: (id) => b.InspectNetwork(id),
+    removeImage: (id) => b.RemoveImage(id),
+    removeVolume: (n) => b.RemoveVolume(n),
+    removeNetwork: (id) => b.RemoveNetwork(id),
+    pullImage: (r) => b.PullImage(r),
+    cancelPull: (r) => b.CancelPull(r),
+    prunePreview: (k) => b.PrunePreview(k),
+    pruneApply: (k, ids) => b.PruneApply(k, ids),
+    listCompose: () => b.ListCompose(),
+    composeAction: (p, a) => b.ComposeAction(p, a),
+    startComposeLogs: (p, tail) => b.StartComposeLogs(p, tail),
+    onDockerChanged: (cb) => rt.EventsOn(EV.changed, cb),
+    onDockerPull: (cb) => rt.EventsOn(EV.pull, cb),
+    onDockerCompose: (cb) => rt.EventsOn(EV.compose, cb),
   }
 }
 
@@ -151,6 +206,23 @@ function mockBackend(): Backend {
     onDockerStats: (cb) => dk.on('stats', cb),
     onDockerLogs: (cb) => dk.on('logs', cb),
     onDockerLogsEnd: (cb) => dk.on('logsEnd', cb),
+    listImages: async () => dk.images(),
+    listVolumes: async () => dk.volumes(),
+    listNetworks: async () => dk.networks(),
+    inspectNetwork: async (id) => dk.inspectNetwork(id),
+    removeImage: (id) => dk.remove('images', id),
+    removeVolume: (n) => dk.remove('volumes', n),
+    removeNetwork: (id) => dk.remove('networks', id),
+    pullImage: async (r) => dk.pull(r),
+    cancelPull: async (r) => dk.cancelPull(r),
+    prunePreview: async (k) => dk.prunePreview(k),
+    pruneApply: async (k, ids) => dk.pruneApply(k, ids),
+    listCompose: async () => dk.compose(),
+    composeAction: async (p, a) => dk.composeAction(p, a),
+    startComposeLogs: async (p) => dk.startLogs(p),
+    onDockerChanged: (cb) => dk.on('changed', cb),
+    onDockerPull: (cb) => dk.on('pull', cb),
+    onDockerCompose: (cb) => dk.on('compose', cb),
   }
 }
 

@@ -78,6 +78,7 @@ func run() error {
 	}
 	plat := &wailsPlatform{}
 	svc.EnableDocker(dc, plat)
+	svc.EnableCompose(dockerx.NewExecCompose())
 
 	dist, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {

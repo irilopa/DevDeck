@@ -1,4 +1,7 @@
-import type { AppState, Container, ContainerAction, ContainerStat, DockerStatus, LogBatch, LogEnd, Proc, Snapshot } from './types'
+import type {
+  AppState, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork, DockerStatus, DockerVolume,
+  LogBatch, LogEnd, NetworkDetail, Proc, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+} from './types'
 
 // Simulador para `bun run dev` en un navegador normal, sin Wails ni Go.
 // Se descarta del bundle de producción cuando backend.ts detecta el runtime real.
@@ -77,14 +80,19 @@ type DockerEvents = {
   stats: Record<string, ContainerStat>
   logs: LogBatch
   logsEnd: LogEnd
+  changed: void
+  pull: PullProgress
+  compose: ComposeEvent
 }
 
 export function createDockerMock() {
   const mode = new URLSearchParams(location.search).get('docker') ?? 'ok'
   const subs: { [K in keyof DockerEvents]: Set<(v: DockerEvents[K]) => void> } = {
     status: new Set(), containers: new Set(), stats: new Set(), logs: new Set(), logsEnd: new Set(),
+    changed: new Set(), pull: new Set(), compose: new Set(),
   }
   const emit = <K extends keyof DockerEvents>(k: K, v: DockerEvents[K]) => subs[k].forEach((cb) => cb(v))
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
   const mk = (name: string, image: string, state: string, status: string, ports: string[], project = ''): Container => ({
     id: Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join(''),
@@ -123,6 +131,7 @@ export function createDockerMock() {
     emit('status', status())
     if (mode === 'permission' || mode === 'no-daemon') return
     publish()
+    emit('changed', undefined)
     emit('stats', stats())
     timer = setInterval(() => emit('stats', stats()), 1000)
   }
@@ -171,9 +180,123 @@ export function createDockerMock() {
     logTimers.delete(stream)
   }
 
+
+  const hex = () => Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('')
+  const mkImg = (tags: string[], mb: number, inUse = 0, days = 3): DockerImage => {
+    const id = 'sha256:' + hex()
+    return { id, shortId: id.slice(7, 19), tags, size: mb * 2 ** 20, created: Date.now() / 1000 - days * 86400, inUse }
+  }
+  let imgs: DockerImage[] = mode === 'empty' ? [] : [
+    mkImg(['node:22-alpine'], 182, 1, 9), mkImg(['postgres:16-alpine'], 276, 1, 20), mkImg(['redis:7'], 117, 1, 40),
+    mkImg(['caddy:2'], 49, 1, 5), mkImg(['debian:trixie'], 120, 0, 60), mkImg(['my-org/worker:latest', 'my-org/worker:v4'], 640, 1, 1),
+    mkImg([], 312, 0, 11), mkImg([], 88, 0, 30),
+  ]
+  const mkVol = (name: string, mb: number, inUse: number, project = ''): DockerVolume => ({
+    name, driver: 'local', mountpoint: `/var/lib/docker/volumes/${name}/_data`, created: '2026-11-20T10:00:00Z', project, size: mb * 2 ** 20, inUse,
+  })
+  let vols: DockerVolume[] = mode === 'empty' ? [] : [
+    mkVol('app_pgdata', 1450, 1, 'app'), mkVol('app_redis', 12, 1, 'app'), mkVol('caddy_data', 3, 1),
+    mkVol('old_experiment_data', 240, 0), mkVol(hex(), 4, 0),
+  ]
+  const mkNet = (name: string, driver: string, subnets: string[], containers: number, builtin = false, project = ''): DockerNetwork => {
+    const id = hex()
+    return { id, shortId: id.slice(0, 12), name, driver, scope: 'local', internal: false, subnets, project, containers, builtin }
+  }
+  let nets: DockerNetwork[] = mode === 'empty' ? [] : [
+    mkNet('bridge', 'bridge', ['172.17.0.0/16'], 1, true), mkNet('host', 'host', [], 0, true), mkNet('none', 'null', [], 0, true),
+    mkNet('app_default', 'bridge', ['172.18.0.0/16'], 3, false, 'app'), mkNet('old_default', 'bridge', ['172.19.0.0/16'], 0),
+  ]
+  const projects: ComposeProject[] = mode === 'empty' ? [] : [
+    { name: 'app', workingDir: '/home/usuario/proyectos/app', files: ['/home/usuario/proyectos/app/compose.yml'], services: ['cache', 'db', 'web'], running: 3, total: 4, busy: false },
+    { name: 'vaultwarden', workingDir: '/home/usuario/vaultwarden', files: ['/home/usuario/vaultwarden/docker-compose.yml'], services: ['caddy', 'vaultwarden'], running: 0, total: 2, busy: false },
+  ]
+  const unused = (kind: PruneKind) =>
+    kind === 'images' ? imgs.filter((i) => !i.tags.length && !i.inUse).map((i) => ({ id: i.id, label: i.shortId, size: i.size }))
+    : kind === 'volumes' ? vols.filter((v) => !v.inUse).map((v) => ({ id: v.name, label: v.name, size: v.size }))
+    : nets.filter((n) => !n.builtin && !n.containers).map((n) => ({ id: n.id, label: n.name, size: -1 }))
+  const drop = (kind: PruneKind, id: string) => {
+    if (kind === 'images') imgs = imgs.filter((i) => i.id !== id)
+    else if (kind === 'volumes') vols = vols.filter((v) => v.name !== id)
+    else nets = nets.filter((n) => n.id !== id)
+  }
+  const pulls = new Map<string, ReturnType<typeof setInterval>>()
+
   return {
     start, stop, action, startLogs, stopLogs,
     refresh: () => publish(),
+    images: () => structuredClone(imgs),
+    volumes: () => structuredClone(vols),
+    networks: () => structuredClone(nets),
+    compose: () => structuredClone(projects),
+    inspectNetwork(id: string): NetworkDetail {
+      const n = nets.find((x) => x.id === id)
+      if (!n) throw new Error('No such network')
+      return {
+        ...structuredClone(n), gateways: n.subnets.map((s) => s.replace('0/16', '1')), created: '2026-11-20 10:00', labels: n.project ? { 'com.docker.compose.project': n.project } : {},
+        options: {}, endpoints: Array.from({ length: n.containers }, (_, i) => ({ name: `app-web-${i + 1}`, ipv4: `172.18.0.${i + 2}/16`, ipv6: '', mac: `02:42:ac:12:00:0${i + 2}` })),
+      }
+    },
+    async remove(kind: PruneKind, id: string) {
+      await wait(300)
+      const item = unused(kind).find((u) => u.id === id)
+      if (!item) throw new Error('resource is in use')
+      drop(kind, id)
+      emit('changed', undefined)
+    },
+    prunePreview(kind: PruneKind): PrunePreview {
+      const items = unused(kind)
+      return { kind, items, bytes: items.reduce((n, i) => n + Math.max(i.size, 0), 0), exact: items.every((i) => i.size >= 0) }
+    },
+    async pruneApply(kind: PruneKind, ids: string[]): Promise<PruneResult> {
+      await wait(500)
+      const items = unused(kind).filter((i) => ids.includes(i.id))
+      items.forEach((i) => drop(kind, i.id))
+      emit('changed', undefined)
+      return { removed: items.length, freed: items.reduce((n, i) => n + Math.max(i.size, 0), 0), failed: [] }
+    },
+    pull(ref: string) {
+      if (ref.includes('fail')) {
+        emit('pull', { ref, status: 'Pulling', percent: 0, done: false })
+        setTimeout(() => emit('pull', { ref, status: '', percent: 0, done: true, error: 'pull access denied for ' + ref + ', repository does not exist' }), 700)
+        return
+      }
+      let pct = 0
+      const t = setInterval(() => {
+        pct = Math.min(100, pct + 4 + Math.random() * 9)
+        const done = pct >= 100
+        emit('pull', { ref, status: done ? 'Descarga completada' : `a3c1f2: Downloading`, percent: pct, done })
+        if (done) {
+          clearInterval(t)
+          pulls.delete(ref)
+          imgs = [mkImg([ref.includes(':') ? ref : ref + ':latest'], 60 + Math.random() * 200, 0, 0), ...imgs]
+          emit('changed', undefined)
+        }
+      }, 250)
+      pulls.set(ref, t)
+    },
+    cancelPull(ref: string) {
+      const t = pulls.get(ref)
+      if (!t) return
+      clearInterval(t)
+      pulls.delete(ref)
+      emit('pull', { ref, status: '', percent: 0, done: true, error: 'descarga cancelada' })
+    },
+    composeAction(name: string, action: string) {
+      const p = projects.find((x) => x.name === name)
+      if (!p) throw new Error('no existe el proyecto')
+      p.busy = true
+      emit('compose', { project: name, action, state: 'running' })
+      setTimeout(() => {
+        p.busy = false
+        if (name === 'vaultwarden' && action === 'up') {
+          emit('compose', { project: name, action, state: 'error', error: 'compose up falló: exit status 1', output: 'Network vaultwarden_default  Creating\nError response from daemon: Pool overlaps with other one on this address space' })
+          return
+        }
+        p.running = action === 'up' || action === 'start' || action === 'restart' ? p.total : action === 'stop' || action === 'down' ? 0 : p.running
+        emit('compose', { project: name, action, state: 'ok', output: `Container ${name}-web-1  ${action}ed` })
+        emit('changed', undefined)
+      }, 1400)
+    },
     on<K extends keyof DockerEvents>(k: K, cb: (v: DockerEvents[K]) => void) {
       subs[k].add(cb)
       return () => void subs[k].delete(cb)

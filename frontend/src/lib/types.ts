@@ -62,3 +62,26 @@ export interface LogBatch { stream: string; lines: LogLine[] }
 export interface LogEnd { stream: string; error?: string }
 
 export type ContainerAction = 'start' | 'stop' | 'restart' | 'pause' | 'unpause' | 'remove'
+
+export interface DockerImage { id: string; shortId: string; tags: string[]; size: number; created: number; inUse: number }
+export interface DockerVolume { name: string; driver: string; mountpoint: string; created: string; project: string; size: number; inUse: number }
+export interface DockerNetwork {
+  id: string; shortId: string; name: string; driver: string; scope: string; internal: boolean
+  subnets: string[]; project: string; containers: number; builtin: boolean
+}
+export interface NetworkEndpoint { name: string; ipv4: string; ipv6: string; mac: string }
+export interface NetworkDetail extends DockerNetwork {
+  gateways: string[]; created: string; labels: Record<string, string>; options: Record<string, string>; endpoints: NetworkEndpoint[]
+}
+export interface PullProgress { ref: string; status: string; percent: number; done: boolean; error?: string }
+
+export type PruneKind = 'images' | 'volumes' | 'networks'
+export interface Prunable { id: string; label: string; size: number }
+export interface PrunePreview { kind: PruneKind; items: Prunable[]; bytes: number; exact: boolean }
+export interface PruneResult { removed: number; freed: number; failed: { label: string; error: string }[] }
+
+export type ComposeActionName = 'up' | 'down' | 'stop' | 'start' | 'restart'
+export interface ComposeProject {
+  name: string; workingDir: string; files: string[]; services: string[]; running: number; total: number; busy: boolean
+}
+export interface ComposeEvent { project: string; action: string; state: 'running' | 'ok' | 'error'; output?: string; error?: string }

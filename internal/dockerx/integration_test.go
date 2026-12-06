@@ -170,3 +170,51 @@ func TestIntegrationLifecycleAndEvents(t *testing.T) {
 		t.Fatal("un identificador malicioso debe rechazarse antes de llegar al daemon")
 	}
 }
+
+// Solo lectura: lista imágenes, volúmenes, redes y proyectos de Compose reales.
+func TestIntegrationResourcesReadOnly(t *testing.T) {
+	if os.Getenv("DEVDECK_DOCKER_TESTS") != "1" {
+		t.Skip("define DEVDECK_DOCKER_TESTS=1 para usar el daemon real")
+	}
+	sdk, err := NewSDK()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sdk.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	imgs, err := sdk.Images(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vols, err := sdk.Volumes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nets, err := sdk.Networks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := sdk.Containers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("imágenes=%d volúmenes=%d redes=%d contenedores=%d", len(imgs), len(vols), len(nets), len(cs))
+	for _, p := range Projects(cs) {
+		t.Logf("compose %s: %d/%d en marcha, dir=%s ficheros=%v servicios=%v", p.Name, p.Running, p.Total, p.WorkingDir, p.ConfigFiles, p.Services)
+	}
+	t.Logf("limpiables: imágenes=%d volúmenes=%d redes=%d", len(UnusedImages(imgs)), len(UnusedVolumes(vols)), len(UnusedNetworks(nets)))
+	for _, n := range nets {
+		if n.Name == "bridge" {
+			d, err := sdk.InspectNetwork(ctx, n.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("bridge: subredes=%v gateways=%v endpoints=%d", d.Subnets, d.Gateways, len(d.Endpoints))
+		}
+	}
+	if err := sdk.RemoveImage(ctx, "--force"); err == nil {
+		t.Fatal("ID malicioso aceptado")
+	}
+}
