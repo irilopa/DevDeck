@@ -1,0 +1,101 @@
+/* Tokens: ver DESIGN.md. Cada rol usa light-dark() sobre color-scheme. */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f4f6fa, #0a0d12);
+  --surface: light-dark(#ffffff, #10141b);
+  --surface-raised: light-dark(#eef1f6, #171c26);
+  --outline: light-dark(rgb(15 23 42 / 0.1), rgb(255 255 255 / 0.08));
+  --outline-strong: light-dark(rgb(15 23 42 / 0.22), rgb(255 255 255 / 0.18));
+  --text: light-dark(#131a26, #e7ebf3);
+  --text-muted: light-dark(#536074, #9aa5b8);
+
+  --series-cpu: light-dark(#3b64d9, #7aa2ff);
+  --series-mem: light-dark(#7c4dd6, #b794ff);
+  --series-swap: light-dark(#0e8fa8, #4fd1e8);
+
+  --ok: light-dark(#12875a, #3ddc97);
+  --warn: light-dark(#9a6700, #f5b83d);
+  --danger: light-dark(#c62f2f, #ff7a7a);
+  --on-danger: light-dark(#ffffff, #2a0707);
+  --focus: light-dark(#1d4ed8, #9db8ff);
+
+  --font-ui: 'Inter Variable', system-ui, sans-serif;
+  --font-num: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --fs-caption: 12px;
+  --fs-body: 14px;
+  --fs-title: 16px;
+  --fs-metric: 40px;
+  --fs-metric-s: 24px;
+
+  --gap: 16px;
+  --pad: 16px;
+  --radius: 12px;
+  --radius-s: 8px;
+  --hit: 44px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-theme='light'] { color-scheme: light; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 var(--fs-body) / 1.45 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden; /* el scroll vive dentro de <main> */
+  accent-color: var(--series-cpu);
+  scrollbar-color: var(--outline-strong) transparent;
+}
+h1, h2, h3, p, dl, dd, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+button { font: inherit; color: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-muted); }
+.caption { font-size: var(--fs-caption); color: var(--text-muted); }
+
+/* Reduced motion: se apaga todo movimiento decorativo. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* Transición entre pestañas: fundido corto del área principal. */
+::view-transition-old(main), ::view-transition-new(main) { animation-duration: 160ms; animation-timing-function: var(--ease); }
+
+/* Campo de búsqueda y botones compartidos entre pestañas. */
+.field {
+  display: flex; align-items: center; gap: 8px;
+  min-block-size: var(--hit); padding: 0 12px;
+  background: var(--surface); border: 1px solid var(--outline-strong); border-radius: var(--radius-s);
+  color: var(--text-muted);
+}
+.field:focus-within { border-color: var(--focus); outline: 2px solid var(--focus); outline-offset: 0; }
+.field input {
+  flex: 1; min-inline-size: 0; block-size: 100%;
+  background: none; border: 0; outline: 0; color: var(--text); font: inherit;
+}
+.field input::placeholder { color: var(--text-muted); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-block-size: var(--hit); padding: 0 14px;
+  background: var(--surface); border: 1px solid var(--outline-strong); border-radius: var(--radius-s);
+  color: var(--text); cursor: pointer; font-weight: 500;
+  transition: background 120ms var(--ease);
+}
+.btn:hover:not(:disabled) { background: var(--surface-raised); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn[aria-pressed='true'] { background: color-mix(in oklab, var(--series-cpu) 18%, var(--surface)); border-color: var(--series-cpu); }

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "devdeck",
+  "outputfilename": "devdeck",
+  "frontend:dir": "frontend",
+  "frontend:install": "bun install",
+  "frontend:build": "bun run build",
+  "frontend:dev:install": "bun install",
+  "frontend:dev:build": "bun run build",
+  "frontend:dev:watcher": "bun run dev",
+  "frontend:dev:serverUrl": "auto",
+  "wailsjsdir": "./frontend/src/lib",
+  "author": { "name": "DevDeck" }
+}
