@@ -68,7 +68,7 @@ export function createMock(intervalSec = 2) {
   // Precarga historial para que la gráfica no empiece vacía en dev.
   for (let i = 0; i < 90; i++) tick()
 
-  const state: AppState = { theme: 'dark', refreshSeconds: intervalSec, lastTab: 'dashboard', version: 'dev', publicIpEnabled: false }
+  const state: AppState = { theme: 'dark', refreshSeconds: intervalSec, lastTab: 'dashboard', version: 'dev', publicIpEnabled: false, servicesEnabled: new URLSearchParams(location.search).get('os') !== 'windows' }
   return { tick, state, killed: new Set<number>() }
 }
 

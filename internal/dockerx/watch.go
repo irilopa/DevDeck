@@ -81,11 +81,9 @@ func pump(ctx context.Context, events <-chan Event, errs <-chan error, debounce 
 		select {
 		case <-ctx.Done():
 			return
-		case _, ok := <-errs:
-			if ok || errs == nil {
-				// Un error cierra el flujo; si el canal se cerró sin error, también.
-			}
-			return
+		case err := <-errs:
+			_ = err
+			return // un error cierra el flujo; si el canal se cerró sin error, también
 		case e, ok := <-events:
 			if !ok {
 				return

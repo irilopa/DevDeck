@@ -314,6 +314,7 @@ const es = {
   'soon.body': 'Esta sección se implementará en una fase posterior.',
   'soon.hint': 'Atajos: F5 refrescar · Ctrl+Q salir',
   'svc.sub.label': 'Secciones de Servicios',
+  'svc.linuxonly':'La gestión de servicios usa systemd y solo está disponible en Linux. En esta plataforma puedes consultar el entorno y las herramientas instaladas.',
   'svc.sub.units': 'Servicios',
   'svc.sub.env': 'Entorno',
   'svc.scope.label': 'Ámbito',

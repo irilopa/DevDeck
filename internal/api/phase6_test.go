@@ -80,7 +80,8 @@ func newSvcService(t *testing.T) (*Service, *recorder, *fakeSvc) {
 		LookPath: func(string) (string, error) { return "", errors.New("no") },
 		Run:      func(context.Context, string, ...string) (string, error) { return "", nil },
 	}
-	s.EnableServices(f, probe)
+	s.EnableServices(f)
+	s.EnableDevEnv(probe)
 	s.svc.environ = func() []string { return []string{"B=2", "GITHUB_TOKEN=xyz", "A=1"} }
 	return s, rec, f
 }

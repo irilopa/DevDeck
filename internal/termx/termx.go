@@ -4,9 +4,9 @@ package termx
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 )
 
 // ErrNoTerminal se devuelve si no se encuentra ningún emulador conocido.
@@ -62,15 +62,23 @@ func Command(lookPath func(string) (string, error), env func(string) string, arg
 	return nil, ErrNoTerminal
 }
 
-// Open lanza el terminal y no espera a que se cierre.
-func Open(argv []string) error {
-	cmd, err := Command(exec.LookPath, os.Getenv, argv)
-	if err != nil {
-		return err
+// Solo se aceptan argumentos «seguros»: cmd.exe interpreta &, |, ^, %, etc.
+// incluso entre comillas, y aquí no se pasa nunca una cadena de shell.
+var safeArg = regexp.MustCompile(`^[A-Za-z0-9._:/=@+,-]+$`)
+
+// WindowsCommand construye el comando que abre argv en Windows Terminal (wt) o,
+// si no está, en una consola nueva de cmd.exe.
+func WindowsCommand(lookPath func(string) (string, error), argv []string) (*exec.Cmd, error) {
+	if len(argv) == 0 {
+		return nil, errors.New("comando vacío")
 	}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("abrir %s: %w", cmd.Path, err)
+	for _, a := range argv {
+		if !safeArg.MatchString(a) {
+			return nil, fmt.Errorf("argumento no permitido: %q", a)
+		}
 	}
-	go func() { _ = cmd.Wait() }() // recoge el proceso para no dejar zombis
-	return nil
+	if wt, err := lookPath("wt.exe"); err == nil {
+		return exec.Command(wt, argv...), nil
+	}
+	return exec.Command("cmd.exe", append([]string{"/c", "start", "DevDeck"}, argv...)...), nil
 }

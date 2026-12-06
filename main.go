@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	runtime2 "runtime"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v2"
@@ -32,10 +33,7 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-//go:embed assets/icon-64.png
-var trayIcon []byte
-
-var version = "0.3.0"
+var version = "1.0.0"
 
 // wailsEmitter publica eventos al frontend. El contexto no existe hasta
 // OnStartup, de ahí que se asigne después de construir el servicio.
@@ -83,7 +81,7 @@ func run() error {
 		log.Warn("cliente de Docker", "err", err)
 		dc = dockerx.Unavailable(err)
 	} else {
-		defer sdk.Close()
+		defer func() { _ = sdk.Close() }()
 		dc = sdk
 	}
 	plat := &wailsPlatform{}
@@ -92,8 +90,11 @@ func run() error {
 	svc.EnableNetwork(netmon.NewMonitor(netmon.NewGopsutilSource()), netmon.NewTools())
 
 	svc.SetConfigPath(path)
-	svc.EnableServices(systemd.NewManager(), devenv.RealProbe())
-	svc.EnableAlerts(alerts.NewNotifySend())
+	svc.EnableDevEnv(devenv.RealProbe())
+	if runtime2.GOOS == "linux" {
+		svc.EnableServices(systemd.NewManager())
+	}
+	svc.EnableAlerts(alerts.NewPlatformNotifier())
 
 	dist, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {

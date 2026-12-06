@@ -78,3 +78,23 @@ func TestCommandErrors(t *testing.T) {
 		t.Fatal("comando vacío")
 	}
 }
+
+func TestWindowsCommand(t *testing.T) {
+	found := func(string) (string, error) { return `C:\wt.exe`, nil }
+	missing := func(string) (string, error) { return "", errors.New("no") }
+	argv := []string{"docker", "exec", "-it", "abc123", "sh"}
+
+	c, err := WindowsCommand(found, argv)
+	if err != nil || c.Path != `C:\wt.exe` || !slices.Equal(c.Args[1:], argv) {
+		t.Fatalf("wt: %+v %v", c, err)
+	}
+	c, err = WindowsCommand(missing, argv)
+	if err != nil || !slices.Equal(c.Args, append([]string{"cmd.exe", "/c", "start", "DevDeck"}, argv...)) {
+		t.Fatalf("cmd: %+v %v", c, err)
+	}
+	for _, bad := range [][]string{nil, {"docker", "exec", "a&calc"}, {"x|y"}, {"%PATH%"}, {"a b"}, {`"q"`}, {"a^b"}, {"x\n"}} {
+		if _, err := WindowsCommand(found, bad); err == nil {
+			t.Errorf("%q debería rechazarse", bad)
+		}
+	}
+}

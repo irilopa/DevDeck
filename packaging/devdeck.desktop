@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=DevDeck
+GenericName=Panel de desarrollo
+Comment=Docker y monitor del sistema en una sola ventana
+Comment[es]=Docker y monitor del sistema en una sola ventana
+Exec=devdeck
+Icon=devdeck
+Terminal=false
+Categories=Development;System;Monitor;
+Keywords=docker;monitor;cpu;red;systemd;contenedores;
+StartupWMClass=devdeck

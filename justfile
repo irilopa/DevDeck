@@ -27,3 +27,18 @@ lint:
     gofmt -l .
     go vet -tags "desktop,production,{{tags}}" ./...
     cd frontend && bun run check
+
+version := "1.0.0"
+
+# Binario Windows (compilación cruzada desde Linux; no necesita CGO)
+build-windows:
+    wails build -platform windows/amd64 -skipbindings -o devdeck.exe
+
+# Paquete .deb en dist/
+deb: build
+    mkdir -p dist
+    VERSION={{version}} nfpm package -f packaging/nfpm.yaml -p deb -t dist/
+
+# Linter completo (golangci-lint) además de `just lint`
+lint-full: lint
+    golangci-lint run ./...

@@ -78,7 +78,7 @@ func (s *SDK) PullImage(ctx context.Context, ref string, onEvent func(PullEvent)
 	if err != nil {
 		return fmt.Errorf("descargar %s: %w", ref, err)
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	return readPull(body, onEvent)
 }
 

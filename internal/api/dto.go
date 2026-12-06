@@ -67,6 +67,7 @@ type State struct {
 	RefreshSeconds  int    `json:"refreshSeconds"`
 	LastTab         string `json:"lastTab"`
 	Version         string `json:"version"`
+	ServicesEnabled bool   `json:"servicesEnabled"` // systemd disponible (solo Linux)
 	PublicIPEnabled bool   `json:"publicIpEnabled"`
 }
 

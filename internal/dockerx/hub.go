@@ -74,7 +74,7 @@ func (h *Hub) run(ctx context.Context, id string, w *worker) {
 	if err != nil {
 		return
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	dec := json.NewDecoder(rc)
 	for {

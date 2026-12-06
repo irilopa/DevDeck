@@ -289,7 +289,7 @@ func (t *Tools) PublicIP(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("consultar IP pública: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("el servicio respondió %s", resp.Status)
 	}

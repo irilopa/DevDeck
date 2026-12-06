@@ -152,7 +152,7 @@ type Bridge struct{ s *Service }
 
 func (b *Bridge) GetState() State {
 	c := b.s.cfg.Get()
-	return State{Theme: string(c.Theme), RefreshSeconds: c.RefreshSeconds, LastTab: c.LastTab, Version: b.s.version, PublicIPEnabled: c.PublicIPEnabled}
+	return State{Theme: string(c.Theme), RefreshSeconds: c.RefreshSeconds, LastTab: c.LastTab, Version: b.s.version, PublicIPEnabled: c.PublicIPEnabled, ServicesEnabled: b.s.svc != nil && b.s.svc.mgr != nil}
 }
 
 // SetActiveTab arranca el muestreo solo cuando la pestaña lo necesita.

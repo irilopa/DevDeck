@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { t, type Key } from '../lib/i18n'
   import { backend } from '../lib/session'
   import { shortName } from '../lib/svcutil'
@@ -9,8 +10,15 @@
 
   type Sub = 'units' | 'env'
   let sub = $state<Sub>('units')
+  let hasUnits = $state(true)
+  onMount(() => {
+    void backend.getState().then((st) => {
+      hasUnits = st.servicesEnabled
+      if (!hasUnits) sub = 'env'
+    })
+  })
   let logs = $state<{ title: string; subtitle: string; name: string; open: (tail: number) => Promise<string> } | null>(null)
-  const subs: { id: Sub; label: Key }[] = [{ id: 'units', label: 'svc.sub.units' }, { id: 'env', label: 'svc.sub.env' }]
+  const subs = $derived<{ id: Sub; label: Key }[]>(hasUnits ? [{ id: 'units', label: 'svc.sub.units' }, { id: 'env', label: 'svc.sub.env' }] : [{ id: 'env', label: 'svc.sub.env' }])
 
   function openLogs(scope: Scope, u: ServiceUnit) {
     logs = { title: t('svc.logs.title', shortName(u.name)), subtitle: t('svc.logs.sub', u.name), name: shortName(u.name), open: (tail) => backend.startServiceLogs(scope, u.name, tail) }
@@ -34,6 +42,7 @@
   <LogsView {...logs} onclose={() => (logs = null)} />
 {:else}
   <header class="head"><h1>{t('tab.services')}</h1></header>
+  {#if !hasUnits}<p class="caption note">{t('svc.linuxonly')}</p>{/if}
   <div class="subs" role="tablist" aria-label={t('svc.sub.label')} tabindex="-1" {onkeydown}>
     {#each subs as s (s.id)}
       <button type="button" role="tab" id="ssub-{s.id}" aria-selected={sub === s.id} aria-controls="spanel" tabindex={sub === s.id ? 0 : -1} onclick={() => (sub = s.id)}>{t(s.label)}</button>
@@ -46,6 +55,7 @@
 
 <style>
   .head { margin-block-end: 12px; }
+  .note { margin-block-end: 12px; }
   h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
   .subs { display: flex; gap: 4px; margin-block-end: var(--gap); border-block-end: 1px solid var(--outline); overflow-x: auto; }
   .subs button { min-block-size: var(--hit); padding: 0 16px; background: none; border: 0; border-block-end: 2px solid transparent; color: var(--text-muted); font-weight: 500; cursor: pointer; white-space: nowrap; }

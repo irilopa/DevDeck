@@ -1,0 +1,27 @@
+name: devdeck
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: devel
+priority: optional
+maintainer: DevDeck <noreply@example.invalid>
+description: |
+  Panel de escritorio para gestionar Docker y monitorizar el sistema
+  (CPU, memoria, disco y red) desde una sola ventana.
+depends:
+  - libgtk-3-0t64 | libgtk-3-0
+  - libwebkit2gtk-4.1-0
+recommends:
+  - libnotify-bin
+  - docker.io | docker-ce
+  - iputils-ping
+contents:
+  - src: build/bin/devdeck
+    dst: /usr/bin/devdeck
+    file_info: { mode: 0755 }
+  - src: packaging/devdeck.desktop
+    dst: /usr/share/applications/devdeck.desktop
+    file_info: { mode: 0644 }
+  - src: packaging/devdeck-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/devdeck.png
+    file_info: { mode: 0644 }

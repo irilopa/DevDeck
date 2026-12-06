@@ -28,6 +28,7 @@ export interface AppState {
   lastTab: string
   version: string
   publicIpEnabled: boolean
+  servicesEnabled: boolean
 }
 
 export type TabId = 'dashboard' | 'docker' | 'network' | 'services' | 'settings'

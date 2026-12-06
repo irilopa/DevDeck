@@ -1,0 +1,14 @@
+version: "2"
+run:
+  build-tags: [desktop, production, webkit2_41]
+linters:
+  default: standard
+  enable: [errorlint, bodyclose, unconvert, gocritic]
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [errcheck, gocritic]
+      - linters: [staticcheck]
+        text: ST1005 # «Docker» es un nombre propio
+formatters:
+  enable: [gofmt]

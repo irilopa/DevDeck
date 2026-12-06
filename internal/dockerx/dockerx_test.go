@@ -315,7 +315,7 @@ func TestLogReaderDemuxesStdoutAndStderr(t *testing.T) {
 	if !b.Err || b.Text != "fallo" {
 		t.Fatalf("b=%+v", b)
 	}
-	if _, err := r.Next(); err != io.EOF {
+	if _, err := r.Next(); !errors.Is(err, io.EOF) {
 		t.Fatalf("se esperaba EOF, got %v", err)
 	}
 }

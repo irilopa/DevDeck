@@ -62,7 +62,7 @@ func (e *Evaluator) Update(now time.Time, ms []Metric) []Alert {
 			st.over++
 			if st.over >= e.Consecutive && !st.active && (!st.fired || now.Sub(st.lastFired) >= e.Cooldown) {
 				st.active, st.fired, st.lastFired = true, true, now
-				out = append(out, Alert{Key: m.Key, Label: m.Label, Value: m.Value, Threshold: m.Threshold})
+				out = append(out, Alert(m))
 			}
 		case m.Value < m.Threshold-e.Hysteresis:
 			st.over, st.active = 0, false

@@ -25,10 +25,18 @@ type svcState struct {
 	streams *streamSet
 }
 
-// EnableServices habilita la pestaña Servicios (systemd, entorno y herramientas).
-func (s *Service) EnableServices(m ServiceManager, probe devenv.Probe) {
-	s.svc = &svcState{mgr: m, probe: probe, environ: os.Environ, streams: newStreamSet("svc-", 2)}
+func (s *Service) svcInit() *svcState {
+	if s.svc == nil {
+		s.svc = &svcState{environ: os.Environ, streams: newStreamSet("svc-", 2)}
+	}
+	return s.svc
 }
+
+// EnableDevEnv habilita la vista de entorno y versiones de herramientas (todas las plataformas).
+func (s *Service) EnableDevEnv(probe devenv.Probe) { s.svcInit().probe = probe }
+
+// EnableServices habilita la gestión de servicios de systemd (solo Linux).
+func (s *Service) EnableServices(m ServiceManager) { s.svcInit().mgr = m }
 
 type UnitDTO struct {
 	Name        string `json:"name"`
@@ -54,9 +62,17 @@ type ToolDTO struct {
 
 var errSvcOff = errors.New("los servicios de systemd no están disponibles")
 
+// services devuelve el estado con gestor de systemd; devenv() el de entorno.
 func (b *Bridge) services() (*svcState, error) {
-	if b.s.svc == nil {
+	if b.s.svc == nil || b.s.svc.mgr == nil {
 		return nil, errSvcOff
+	}
+	return b.s.svc, nil
+}
+
+func (b *Bridge) devenv() (*svcState, error) {
+	if b.s.svc == nil || b.s.svc.probe.LookPath == nil {
+		return nil, errors.New("la vista de entorno no está disponible")
 	}
 	return b.s.svc, nil
 }
@@ -114,7 +130,7 @@ func (u unitLogs) Next() (dockerx.LogLine, error) {
 func (u unitLogs) Close() error { return u.r.Close() }
 
 func (b *Bridge) ListEnv() ([]EnvVarDTO, error) {
-	sv, err := b.services()
+	sv, err := b.devenv()
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +143,7 @@ func (b *Bridge) ListEnv() ([]EnvVarDTO, error) {
 }
 
 func (b *Bridge) ToolVersions() ([]ToolDTO, error) {
-	sv, err := b.services()
+	sv, err := b.devenv()
 	if err != nil {
 		return nil, err
 	}
