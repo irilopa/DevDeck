@@ -18,6 +18,27 @@ export function filterContainers(list: Container[], query: string, state: StateF
   })
 }
 
+export interface PublishedPort { host: string; port: number }
+
+/**
+ * Lee un puerto tal como lo formatea el backend («8080→80/tcp»,
+ * «127.0.0.1:5432→5432/tcp») y devuelve dónde escucha en el equipo. Los
+ * puertos sin publicar («80/tcp») y los UDP no se pueden abrir en el navegador.
+ */
+export function publishedPort(s: string): PublishedPort | null {
+  const m = /^(?:(.+):)?(\d+)→\d+\/tcp$/.exec(s)
+  if (!m) return null
+  const port = Number(m[2])
+  if (port < 1 || port > 65535) return null
+  return { host: m[1] ?? 'localhost', port }
+}
+
+/** Dirección que se abrirá; IPv6 entre corchetes. */
+export function portHref(p: PublishedPort): string {
+  const host = p.host === '0.0.0.0' || p.host === '::' ? 'localhost' : p.host.includes(':') ? `[${p.host}]` : p.host
+  return `http://${host}:${p.port}/`
+}
+
 /** Qué acción principal ofrece cada estado. */
 export function primaryAction(state: string): 'stop' | 'unpause' | 'start' {
   if (state === 'running') return 'stop'

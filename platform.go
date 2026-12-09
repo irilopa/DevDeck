@@ -44,3 +44,8 @@ func (p *wailsPlatform) CopyText(text string) error {
 }
 
 func (p *wailsPlatform) OpenTerminal(argv []string) error { return termx.Open(argv) }
+
+func (p *wailsPlatform) OpenURL(url string) error {
+	runtime.BrowserOpenURL(p.ctx, url)
+	return nil
+}

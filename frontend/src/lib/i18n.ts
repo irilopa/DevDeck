@@ -122,6 +122,8 @@ const es = {
   'act.logs': 'Ver registros',
   'act.terminal': 'Abrir terminal',
   'act.copyid': 'Copiar ID',
+  'docker.port.open': 'Abrir {0} en el navegador',
+  'toast.port.error': 'No se pudo abrir el navegador: {0}',
   'act.remove': 'Eliminar',
   'act.aria': '{0}: {1}',
   'act.failed': 'No se pudo ejecutar «{0}» en {1}: {2}',

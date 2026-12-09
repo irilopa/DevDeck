@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"sync"
@@ -34,6 +36,8 @@ type Platform interface {
 	// OpenTerminal ejecuta argv en un emulador de terminal. argv va separado:
 	// nunca se concatena en una cadena de shell.
 	OpenTerminal(argv []string) error
+	// OpenURL abre la dirección en el navegador predeterminado.
+	OpenURL(url string) error
 }
 
 type dockerState struct {
@@ -279,6 +283,36 @@ func (b *Bridge) CopyText(text string) error {
 		return d.plat.CopyText(text)
 	}
 	return errDockerOff
+}
+
+// OpenPort abre http://host:port/ en el navegador, para los puertos que
+// publica un contenedor. host debe ser «localhost» o una IP literal: la
+// dirección se construye aquí y nunca se acepta una URL arbitraria.
+func (b *Bridge) OpenPort(host string, port int) error {
+	d := b.s.docker
+	if d == nil {
+		return errDockerOff
+	}
+	u, err := portURL(host, port)
+	if err != nil {
+		return err
+	}
+	return d.plat.OpenURL(u)
+}
+
+func portURL(host string, port int) (string, error) {
+	if port < 1 || port > 65535 {
+		return "", fmt.Errorf("puerto no válido: %d", port)
+	}
+	switch ip := net.ParseIP(host); {
+	case host == "localhost":
+	case ip == nil:
+		return "", fmt.Errorf("dirección no válida: %q", host)
+	case ip.IsUnspecified():
+		host = "localhost" // publicado en todas las interfaces
+	}
+	u := url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: "/"}
+	return u.String(), nil
 }
 
 func (b *Bridge) SaveText(suggestedName, content string) (string, error) {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { bytes, level, percent } from '../lib/format'
-  import { primaryAction } from '../lib/dockerutil'
+  import { portHref, primaryAction, publishedPort } from '../lib/dockerutil'
   import { t, type Key } from '../lib/i18n'
   import type { Container, ContainerAction, ContainerStat } from '../lib/types'
   import Icon from './Icon.svelte'
@@ -14,15 +14,16 @@
     oninspect: (c: Container) => void
     onterminal: (c: Container) => void
     oncopy: (c: Container) => void
+    onopenport: (host: string, port: number) => void
   }
-  let { c, stat, busy, onaction, onlogs, oninspect, onterminal, oncopy }: Props = $props()
+  let { c, stat, busy, onaction, onlogs, oninspect, onterminal, oncopy, onopenport }: Props = $props()
 
   const running = $derived(c.state === 'running')
   const paused = $derived(c.state === 'paused')
   const main = $derived(primaryAction(c.state))
   const mainIcon = $derived(main === 'stop' ? 'stop' : 'play')
   const stateLabel = $derived(t(`state.${c.state}` as Key) ?? c.state)
-  const ports = $derived(c.ports.slice(0, 2).join(' · '))
+  const ports = $derived(c.ports.slice(0, 2).map((label) => ({ label, pub: publishedPort(label) })))
   const morePorts = $derived(Math.max(0, c.ports.length - 2))
   const aria = (a: Key) => t('act.aria', t(a), c.name)
   const moreId = $props.id()
@@ -62,7 +63,16 @@
   </div>
 
   <p class="ports num caption" title={c.ports.join('\n')}>
-    {#if c.ports.length}{ports}{#if morePorts} <span class="more">+{morePorts}</span>{/if}{:else}<span class="muted">–</span>{/if}
+    {#if c.ports.length}
+      {#each ports as p, i (p.label)}
+        {#if i > 0}<span class="sep" aria-hidden="true">·</span>{/if}
+        {#if p.pub && running}
+          {@const href = portHref(p.pub)}
+          <button type="button" class="port-link" title={t('docker.port.open', href)} aria-label={t('docker.port.open', href)} onclick={() => p.pub && onopenport(p.pub.host, p.pub.port)}>{p.label}</button>
+        {:else}<span>{p.label}</span>{/if}
+      {/each}
+      {#if morePorts}<span class="more">+{morePorts}</span>{/if}
+    {:else}<span class="muted">–</span>{/if}
   </p>
 
   <div class="metric cpu" aria-label={t('docker.cpu')}>
@@ -142,6 +152,13 @@
   .dot.restarting { background: var(--warn); }
 
   .ports { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .port-link {
+    font: inherit; color: var(--control-accent); background: none; border: 0; padding: 0;
+    cursor: pointer; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px;
+  }
+  .sep, .more { margin-inline-start: 0.4em; }
+  .sep { margin-inline-end: 0.4em; }
+  .port-link:hover { text-decoration-thickness: 2px; }
   .more { color: var(--control-accent); }
   .metric { display: grid; gap: 4px; min-inline-size: 0; }
   .val { font-size: var(--fs-body); }

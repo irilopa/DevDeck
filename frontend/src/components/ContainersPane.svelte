@@ -47,6 +47,13 @@
       toast(t('toast.term.error', String(e instanceof Error ? e.message : e)))
     }
   }
+  async function openPort(host: string, port: number) {
+    try {
+      await backend.openPort(host, port)
+    } catch (e) {
+      toast(t('toast.port.error', String(e instanceof Error ? e.message : e)))
+    }
+  }
   async function copyId(c: Container) {
     try {
       await backend.copyText(c.id)
@@ -95,7 +102,7 @@
       {/if}
       <ul class="list" aria-label={t('tab.docker')}>
         {#each visible as c (c.id)}
-          <ContainerRow {c} stat={docker.stats[c.id]} busy={busy[c.id]} onaction={act} {onlogs} {oninspect} onterminal={terminal} oncopy={copyId} />
+          <ContainerRow {c} stat={docker.stats[c.id]} busy={busy[c.id]} onaction={act} {onlogs} {oninspect} onterminal={terminal} oncopy={copyId} onopenport={openPort} />
         {:else}
           <li class="nomatch muted">{t('docker.nomatch')}</li>
         {/each}

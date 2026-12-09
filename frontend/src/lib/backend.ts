@@ -1,3 +1,4 @@
+import { portHref } from './dockerutil'
 import { createDockerMock, createMock, createNetMock, createServicesMock } from './mock'
 import type {
   AppState, ComposeActionName, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork,
@@ -20,6 +21,7 @@ interface Bound {
   ContainerAction(id: string, action: string): Promise<void>
   OpenTerminal(id: string): Promise<void>
   CopyText(text: string): Promise<void>
+  OpenPort(host: string, port: number): Promise<void>
   SaveText(suggestedName: string, content: string): Promise<string>
   StartLogs(id: string, tail: number): Promise<string>
   StopLogs(stream: string): Promise<void>
@@ -100,6 +102,7 @@ export interface Backend {
   containerAction(id: string, action: ContainerAction): Promise<void>
   openTerminal(id: string): Promise<void>
   copyText(text: string): Promise<void>
+  openPort(host: string, port: number): Promise<void>
   /** Devuelve la ruta guardada, o '' si el usuario canceló. */
   saveText(suggestedName: string, content: string): Promise<string>
   startLogs(id: string, tail: number): Promise<string>
@@ -165,6 +168,7 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     containerAction: (id, a) => b.ContainerAction(id, a),
     openTerminal: (id) => b.OpenTerminal(id),
     copyText: (t) => b.CopyText(t),
+    openPort: (host, port) => b.OpenPort(host, port),
     saveText: (n, c) => b.SaveText(n, c),
     startLogs: (id, tail) => b.StartLogs(id, tail),
     stopLogs: (s) => b.StopLogs(s),
@@ -269,6 +273,7 @@ function mockBackend(): Backend {
     containerAction: (id, a) => dk.action(id, a),
     openTerminal: async (id) => console.info('[mock] terminal', id),
     copyText: async (t) => void navigator.clipboard?.writeText(t).catch(() => {}),
+    openPort: async (host, port) => void window.open(portHref({ host, port }), '_blank'),
     saveText: async (n) => `/home/usuario/${n}`,
     startLogs: async (id) => dk.startLogs(id),
     stopLogs: async (s) => dk.stopLogs(s),

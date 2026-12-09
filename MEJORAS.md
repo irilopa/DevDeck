@@ -5,12 +5,14 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
 
 ## Prioridad alta: uso diario
 
-- [x] **1. Bajar el consumo en reposo**
+- [ ] **1. Bajar el consumo en reposo** (en parte)
   - Medido: unos 4,6 % de CPU y 244 MB (PSS) con el Dashboard visible y refresco cada 2 s. Objetivo: menos de 3 % y menos de 150 MB.
   - Hacer: perfilar con `pprof` el muestreo de `internal/sysmon` y la emisión de eventos de `internal/api`. Evitar enviar al frontend datos que no han cambiado. Reducir el top de procesos a una lectura cada 2 o 3 ciclos. Comprobar que no se repinta nada con la ventana minimizada o en la bandeja.
   - Hecho cuando: hay un script o paso de `just` que mide CPU y PSS durante 60 s y los números quedan dentro del objetivo y anotados en el README.
+  - Hecho: `just medir` (`scripts/medir-consumo.sh`), pausa del muestreo con la ventana minimizada u oculta (de 0,9 % a menos de 0,1 %), lectura de procesos desde `/proc/<pid>/stat` (el doble de rápida y 10 veces menos memoria asignada) y top de procesos cada 3,5 s como mucho.
+  - Pendiente: con el Dashboard visible sigue en torno a 3,1 % (Xvfb sin GPU), casi todo es WebKit redibujando. La memoria (unos 390 MB de PSS) es sobre todo WebKit, y el objetivo de 150 MB no es realista con WebKitGTK.
 
-- [ ] **2. Abrir en el navegador el puerto publicado de un contenedor**
+- [x] **2. Abrir en el navegador el puerto publicado de un contenedor**
   - Hacer: en `ContainerRow.svelte`, convertir cada puerto de `FormatPorts` (`internal/dockerx/parse.go`) en un enlace `http://localhost:PUERTO` que se abre con `BrowserOpenURL` de Wails. Solo puertos TCP publicados.
   - Hecho cuando: un clic en «8080→80/tcp» abre el navegador; los puertos sin publicar no son clicables.
 

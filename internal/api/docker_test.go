@@ -114,6 +114,14 @@ type fakePlatform struct {
 	terminal [][]string
 	copied   []string
 	saved    []string
+	urls     []string
+}
+
+func (p *fakePlatform) OpenURL(u string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.urls = append(p.urls, u)
+	return nil
 }
 
 func (p *fakePlatform) SaveText(name, content string) (string, error) {
@@ -524,4 +532,30 @@ func TestDockerJSONContract(t *testing.T) {
 	check("logbatch", LogBatchDTO{Lines: []LogLineDTO{{}}}, "stream", "lines")
 	check("logline", LogLineDTO{}, "ts", "err", "text")
 	check("logend", LogEndDTO{}, "stream")
+}
+
+func TestOpenPortBuildsLoopbackURL(t *testing.T) {
+	s, _, _, fp := newDockerService(t)
+	b := s.Bridge()
+	ok := map[string]int{"localhost": 8080, "0.0.0.0": 3000, "::": 3001, "127.0.0.1": 5432, "::1": 9000, "192.168.1.5": 80}
+	want := []string{"http://localhost:8080/", "http://localhost:3000/", "http://localhost:3001/", "http://127.0.0.1:5432/", "http://[::1]:9000/", "http://192.168.1.5:80/"}
+	for _, h := range []string{"localhost", "0.0.0.0", "::", "127.0.0.1", "::1", "192.168.1.5"} {
+		if err := b.OpenPort(h, ok[h]); err != nil {
+			t.Fatalf("%s: %v", h, err)
+		}
+	}
+	if !slices.Equal(fp.urls, want) {
+		t.Fatalf("urls = %v", fp.urls)
+	}
+	for _, bad := range []struct {
+		host string
+		port int
+	}{{"example.com", 80}, {"localhost/evil", 80}, {"127.0.0.1@evil.com", 80}, {"", 80}, {"localhost", 0}, {"localhost", 70000}} {
+		if err := b.OpenPort(bad.host, bad.port); err == nil {
+			t.Errorf("%q:%d debía rechazarse", bad.host, bad.port)
+		}
+	}
+	if len(fp.urls) != len(want) {
+		t.Fatal("no debe abrir nada inválido")
+	}
 }

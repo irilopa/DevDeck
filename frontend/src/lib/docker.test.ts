@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { filterContainers, primaryAction, sortContainers } from './dockerutil'
+import { filterContainers, portHref, primaryAction, publishedPort, sortContainers } from './dockerutil'
 import type { Container } from './types'
 
 const mk = (name: string, state: string, extra: Partial<Container> = {}): Container => ({
@@ -99,4 +99,20 @@ describe('age', () => {
     [5, 'ahora'], [120, 'hace 2 min'], [7200, 'hace 2 h'], [86400 * 3, 'hace 3 d'], [86400 * 65, 'hace 2 meses'], [86400 * 800, 'hace 2 a'],
   ])('%is → %s', (s, want) => expect(age(ago(s), now)).toBe(want))
   test('fechas futuras no dan negativos', () => expect(age(now / 1000 + 99, now)).toBe('ahora'))
+})
+
+describe('publishedPort', () => {
+  test('lee host y puerto publicados', () => {
+    expect(publishedPort('8080→80/tcp')).toEqual({ host: 'localhost', port: 8080 })
+    expect(publishedPort('127.0.0.1:5432→5432/tcp')).toEqual({ host: '127.0.0.1', port: 5432 })
+    expect(publishedPort('::1:9000→9000/tcp')).toEqual({ host: '::1', port: 9000 })
+  })
+  test('descarta puertos sin publicar, UDP y valores raros', () => {
+    for (const s of ['80/tcp', '53→53/udp', '0→80/tcp', '70000→80/tcp', 'abc']) expect(publishedPort(s)).toBeNull()
+  })
+  test('portHref usa localhost para todas las interfaces y corchetes en IPv6', () => {
+    expect(portHref({ host: 'localhost', port: 8080 })).toBe('http://localhost:8080/')
+    expect(portHref({ host: '0.0.0.0', port: 80 })).toBe('http://localhost:80/')
+    expect(portHref({ host: '::1', port: 9000 })).toBe('http://[::1]:9000/')
+  })
 })
