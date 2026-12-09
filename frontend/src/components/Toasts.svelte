@@ -1,10 +1,16 @@
 <script lang="ts">
   import { toasts } from '../lib/toast.svelte'
+  import { t } from '../lib/i18n'
 </script>
 
 <div class="toasts" role="status" aria-live="polite">
   {#each toasts as toast (toast.id)}
-    <p class="toast" class:info={toast.kind === 'info'}>{toast.text}</p>
+    <p class="toast {toast.kind}">
+      {#if toast.kind === 'critical' || toast.kind === 'warning'}
+        <strong>{t(toast.kind === 'critical' ? 'alerts.critical' : 'alerts.warning')}</strong>
+      {/if}
+      {toast.text}
+    </p>
   {/each}
 </div>
 
@@ -16,4 +22,7 @@
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
   }
   .toast.info { border-color: var(--outline-strong); }
+  .toast.warning { border-color: var(--warn); }
+  .toast strong { display: block; color: var(--danger); margin-block-end: 2px; }
+  .toast.warning strong { color: var(--warn); }
 </style>

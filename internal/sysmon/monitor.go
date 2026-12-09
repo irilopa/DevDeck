@@ -22,16 +22,69 @@ type History struct {
 	CPU, Mem, Swap []float64
 }
 
+// AlertMetrics distingue las lecturas válidas de los fallos parciales.
+type AlertMetrics struct {
+	CPUTotal float64
+	CPUCores []float64
+	CPUOK    bool
+	Mem      Memory
+	MemOK    bool
+	Disks    []Disk
+	DisksOK  bool
+}
+
 type Monitor struct {
 	src Source
 	now func() time.Time
 
-	mu    sync.Mutex
-	last  Snapshot
-	has   bool
-	cpuH  *Ring[float64]
-	memH  *Ring[float64]
-	swapH *Ring[float64]
+	mu         sync.Mutex
+	last       Snapshot
+	has        bool
+	metrics    AlertMetrics
+	metricsAt  time.Time
+	metricsErr error
+	cpuH       *Ring[float64]
+	memH       *Ring[float64]
+	swapH      *Ring[float64]
+}
+
+// SampleAlerts lee solo las métricas que tienen umbrales, sin tocar el historial
+// del dashboard. Ambos consumidores comparten la lectura cuando coinciden.
+func (m *Monitor) SampleAlerts(ctx context.Context) (AlertMetrics, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sampleAlertMetrics(ctx, m.now())
+}
+
+func (m *Monitor) sampleAlertMetrics(ctx context.Context, at time.Time) (AlertMetrics, error) {
+	if !m.metricsAt.IsZero() && at.Sub(m.metricsAt) < minGap {
+		return m.metrics, m.metricsErr
+	}
+	var errs []error
+	var metrics AlertMetrics
+	total, cores, err := m.src.CPU(ctx)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("cpu: %w", err))
+	} else {
+		metrics.CPUTotal, metrics.CPUCores, metrics.CPUOK = total, cores, true
+	}
+	mem, err := m.src.Memory(ctx)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("memoria: %w", err))
+	} else {
+		metrics.Mem, metrics.MemOK = mem, true
+	}
+	disks, err := m.src.Disks(ctx)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("discos: %w", err))
+	} else {
+		metrics.Disks, metrics.DisksOK = disks, true
+	}
+	metricsErr := errors.Join(errs...)
+	if ctx.Err() == nil {
+		m.metrics, m.metricsAt, m.metricsErr = metrics, at, metricsErr
+	}
+	return metrics, metricsErr
 }
 
 func NewMonitor(src Source) *Monitor { return newMonitor(src, time.Now) }
@@ -61,8 +114,12 @@ func (m *Monitor) Sample(ctx context.Context) (Snapshot, error) {
 		return m.last, nil
 	}
 
-	var errs []error
 	snap := Snapshot{At: m.now()}
+	metrics, metricsErr := m.sampleAlertMetrics(ctx, snap.At)
+	var errs []error
+	if metricsErr != nil {
+		errs = append(errs, metricsErr)
+	}
 	ok := 0
 	note := func(what string, err error) bool {
 		if err != nil {
@@ -73,24 +130,24 @@ func (m *Monitor) Sample(ctx context.Context) (Snapshot, error) {
 		return true
 	}
 
-	total, cores, err := m.src.CPU(ctx)
-	if note("cpu", err) {
-		snap.CPUTotal, snap.CPUCores = total, cores
-		m.cpuH.Push(total)
+	if metrics.CPUOK {
+		snap.CPUTotal, snap.CPUCores = metrics.CPUTotal, metrics.CPUCores
+		m.cpuH.Push(metrics.CPUTotal)
+		ok++
 	}
-	mem, err := m.src.Memory(ctx)
-	if note("memoria", err) {
-		snap.Mem = mem
-		m.memH.Push(mem.UsedPercent)
+	if metrics.MemOK {
+		snap.Mem = metrics.Mem
+		m.memH.Push(metrics.Mem.UsedPercent)
+		ok++
+	}
+	if metrics.DisksOK {
+		snap.Disks = metrics.Disks
+		ok++
 	}
 	sw, err := m.src.Swap(ctx)
 	if note("swap", err) {
 		snap.Swap = sw
 		m.swapH.Push(sw.UsedPercent)
-	}
-	disks, err := m.src.Disks(ctx)
-	if note("discos", err) {
-		snap.Disks = disks
 	}
 	ld, err := m.src.Load(ctx)
 	if note("carga", err) {

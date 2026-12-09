@@ -11,6 +11,7 @@
   let env = $state.raw<EnvVar[] | null>(null)
   let tools = $state.raw<ToolVersion[] | null>(null)
   let error = $state('')
+  let envError = $state('')
   let query = $state('')
   let shown = $state<Record<string, boolean>>({})
 
@@ -21,7 +22,7 @@
     try { tools = await backend.toolVersions() } catch (e) { error = errText(e); tools = [] }
   }
   onMount(() => {
-    backend.listEnv().then((r) => (env = r), (e) => (error = errText(e)))
+    backend.listEnv().then((r) => (env = r), (e) => (envError = errText(e)))
     void loadTools()
   })
 
@@ -65,8 +66,10 @@
       <Icon name="search" size={16} />
       <input type="search" bind:value={query} placeholder={t('env.search.ph')} aria-label={t('env.search')} />
     </label>
-    {#if !env}
-      <p class="muted loading"><span class="spinner" aria-hidden="true"></span></p>
+    {#if envError}
+      <p class="rerr" role="alert">{t('svc.failed', envError)}</p>
+    {:else if !env}
+      <p class="muted loading" role="status"><span class="spinner" aria-hidden="true"></span> {t('env.loadingVars')}</p>
     {:else}
       <ul class="rlist vars">
         {#each visible as v (v.name)}

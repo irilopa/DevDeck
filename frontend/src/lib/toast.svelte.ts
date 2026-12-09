@@ -1,4 +1,4 @@
-export type ToastKind = 'error' | 'info'
+export type ToastKind = 'error' | 'info' | 'warning' | 'critical'
 export interface Toast { id: number; text: string; kind: ToastKind }
 
 export const toasts = $state<Toast[]>([])

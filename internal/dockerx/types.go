@@ -24,6 +24,15 @@ type Container struct {
 	ConfigFiles []string
 }
 
+type ContainerDiagnosis struct {
+	State        string
+	Health       string
+	ExitCode     *int
+	RestartCount int
+	OOMKilled    bool
+	Error        string
+}
+
 type Stat struct {
 	CPU        float64 // % de un núcleo, como docker stats: puede superar 100
 	MemUsed    uint64
@@ -95,6 +104,9 @@ type unavailable struct{ err error }
 func (u unavailable) Ping(context.Context) error                      { return u.err }
 func (u unavailable) Containers(context.Context) ([]Container, error) { return nil, u.err }
 func (u unavailable) Do(context.Context, string, Action) error        { return u.err }
+func (u unavailable) Diagnose(context.Context, string) (ContainerDiagnosis, error) {
+	return ContainerDiagnosis{}, u.err
+}
 func (u unavailable) StatsStream(context.Context, string) (io.ReadCloser, error) {
 	return nil, u.err
 }

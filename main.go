@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	runtime2 "runtime"
 	"sync/atomic"
 
@@ -68,8 +69,9 @@ func run() error {
 	log.Info("arrancando", "config", path)
 
 	em := &wailsEmitter{}
+	monitor := sysmon.NewMonitor(sysmon.NewGopsutilSource())
 	svc := api.NewService(
-		sysmon.NewMonitor(sysmon.NewGopsutilSource()),
+		monitor,
 		sysmon.SignalController{},
 		config.NewHolder(loaded), store, em, log, version,
 	)
@@ -94,7 +96,11 @@ func run() error {
 	if runtime2.GOOS == "linux" {
 		svc.EnableServices(systemd.NewManager())
 	}
-	svc.EnableAlerts(alerts.NewPlatformNotifier())
+	history, err := alerts.OpenHistory(filepath.Join(filepath.Dir(path), "alerts.json"))
+	if err != nil {
+		log.Warn("historial de alertas", "err", err)
+	}
+	svc.EnableAlerts(alerts.NewPlatformNotifier(), monitor, history)
 
 	dist, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {
@@ -109,7 +115,7 @@ func run() error {
 		Height:           int(loaded.Window.Height),
 		MinWidth:         640,
 		MinHeight:        420,
-		BackgroundColour: &options.RGBA{R: 10, G: 13, B: 18, A: 255}, // evita el destello blanco al abrir
+		BackgroundColour: &options.RGBA{R: 16, G: 23, B: 32, A: 255}, // evita el destello blanco al abrir
 		AssetServer:      &assetserver.Options{Assets: dist},
 		Bind:             []any{svc.Bridge()},
 		OnStartup: func(ctx context.Context) {

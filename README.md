@@ -7,9 +7,10 @@ Panel de escritorio para gestionar **Docker** y **monitorizar el sistema** (CPU,
 | Pestaña | Contenido |
 |---|---|
 | **Dashboard** | CPU total y por núcleo, memoria (con caché), swap, discos, carga, tiempo encendido y top 10 de procesos. Terminar procesos con SIGTERM y, si no responden, SIGKILL con confirmación. |
-| **Docker** | Contenedores (estado, CPU/RAM en vivo, iniciar/parar/reiniciar/eliminar, terminal, registros en directo), imágenes (descarga con progreso, prune), volúmenes, redes y proyectos Compose. |
+| **Docker** | Contenedores (estado, CPU/RAM en vivo, iniciar/parar/reiniciar/eliminar, terminal, registros en directo y diagnóstico), imágenes (descarga con progreso, prune), volúmenes, redes y proyectos Compose. |
 | **Red** | Tráfico por interfaz con gráficas, puertos en escucha (con aviso si están expuestos), conexiones activas, ping, DNS, comprobación de puerto TCP e IP pública (opcional). |
 | **Servicios** | Servicios de systemd del sistema y del usuario (iniciar/parar/reiniciar/activar en el arranque, con polkit), registro con `journalctl`, variables de entorno (secretos ocultos) y versiones de herramientas de desarrollo. |
+| **Alertas** | Historial local de los últimos 100 avisos de CPU, memoria y disco, con hora, valor y umbral. |
 | **Ajustes** | Tema, intervalo de actualización, umbrales de alerta, bandeja del sistema, IP pública. |
 
 Atajos: **Ctrl+F** busca en la pestaña actual, **F5** actualiza, **Ctrl+Q** sale.
@@ -59,7 +60,7 @@ El fichero está en `~/.config/devdeck/config.json` (o `$XDG_CONFIG_HOME/devdeck
 
 ## Alertas y bandeja
 
-Se avisa cuando CPU, memoria o un disco superan su umbral durante 3 lecturas seguidas, con histéresis de 5 puntos y como mucho un aviso cada 5 minutos por métrica. Se envía una notificación de escritorio (`notify-send`) y un aviso dentro de la aplicación. Es lo único que sigue muestreando con la ventana en segundo plano.
+Se avisa cuando CPU, memoria o un disco superan su umbral durante 3 lecturas seguidas, con histéresis de 5 puntos y como mucho un aviso cada 5 minutos por métrica. DevDeck muestra un aviso en la app, envía una notificación de escritorio y conserva las últimas 100 alertas en `alerts.json`, junto a `config.json`. El muestreo de alertas solo lee CPU, memoria y disco.
 
 La bandeja usa StatusNotifierItem. En GNOME necesita la extensión *AppIndicator* (viene activada en Ubuntu). Si tu sesión no tiene bandeja, DevDeck lo detecta, desactiva «minimizar a la bandeja» y cerrar la ventana cierra la aplicación.
 
@@ -93,7 +94,7 @@ La bandeja usa StatusNotifierItem. En GNOME necesita la extensión *AppIndicator
 
 ## Limitaciones conocidas
 
-- **Consumo en reposo:** unos 4,6 % de CPU y 244 MB (PSS) con el Dashboard visible a 2 s. Está por encima del objetivo inicial (<3 % y <150 MB): una parte importante es el propio WebKitGTK. Bajar a otra pestaña o subir el intervalo lo reduce.
+- **Consumo en reposo:** antes de separar el muestreo de alertas, se midieron unos 4,6 % de CPU y 244 MB (PSS) con el Dashboard visible y un intervalo de 2 s. El objetivo inicial es <3 % de CPU y <150 MB.
 - **Posición de la ventana:** Wails no puede leerla ni fijarla en Wayland; solo se recuerda el tamaño.
 - Los umbrales de disco son uno solo para todos los puntos de montaje.
 - Las variables de entorno mostradas son las del proceso DevDeck, que pueden diferir de las de tu terminal.

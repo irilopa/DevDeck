@@ -19,7 +19,7 @@ const (
 	EventSnapshotError = "snapshot:error"
 )
 
-var tabs = []string{"dashboard", "docker", "network", "services", "settings"}
+var tabs = []string{"dashboard", "docker", "network", "services", "alerts", "settings"}
 
 // Emitter publica eventos al frontend.
 type Emitter interface{ Emit(event string, data any) }

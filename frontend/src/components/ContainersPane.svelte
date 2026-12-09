@@ -9,7 +9,7 @@
   import ContainerRow from './ContainerRow.svelte'
   import Icon from './Icon.svelte'
 
-  let { onlogs }: { onlogs: (c: Container) => void } = $props()
+  let { onlogs, oninspect }: { onlogs: (c: Container) => void; oninspect: (c: Container) => void } = $props()
 
   let query = $state('')
   let filter = $state<StateFilter>('all')
@@ -67,10 +67,10 @@
       <Icon name="search" size={16} />
       <input type="search" bind:value={query} placeholder={t('docker.search.ph')} aria-label={t('docker.search')} />
     </label>
-    <fieldset class="seg">
+    <fieldset class="segmented">
       <legend class="sr-only">{t('docker.filter')}</legend>
       {#each filters as f (f.id)}
-        <label class:on={filter === f.id}>
+        <label>
           <input type="radio" name="dk-filter" value={f.id} bind:group={filter} />
           <span>{t(f.label)}</span>
         </label>
@@ -83,15 +83,19 @@
     <p class="muted loading">{t('docker.loading')}</p>
   {:else if sorted.length === 0}
     <section class="empty">
-      <div class="mark"><Icon name="box" size={28} /></div>
       <h2>{t('docker.empty.title')}</h2>
       <p>{t('docker.empty.hint')}</p>
     </section>
   {:else}
     <div class="wrap">
+      {#if visible.length}
+        <div class="columns caption" aria-hidden="true">
+          <span>{t('sub.containers')}</span><span>{t('docker.ports')}</span><span>{t('docker.cpu')}</span><span>{t('docker.ram')}</span><span>{t('col.action')}</span>
+        </div>
+      {/if}
       <ul class="list" aria-label={t('tab.docker')}>
         {#each visible as c (c.id)}
-          <ContainerRow {c} stat={docker.stats[c.id]} busy={busy[c.id]} onaction={act} {onlogs} onterminal={terminal} oncopy={copyId} />
+          <ContainerRow {c} stat={docker.stats[c.id]} busy={busy[c.id]} onaction={act} {onlogs} {oninspect} onterminal={terminal} oncopy={copyId} />
         {:else}
           <li class="nomatch muted">{t('docker.nomatch')}</li>
         {/each}
@@ -100,22 +104,21 @@
   {/if}
 
 <style>
-    .loading { padding: 24px 0; }
+  .loading { padding: 24px 0; }
 
   .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: var(--gap); }
   .grow { flex: 1 1 240px; }
 
-  .seg { display: inline-flex; margin: 0; padding: 3px; gap: 2px; border: 1px solid var(--outline-strong); border-radius: var(--radius-s); background: var(--surface); }
-  .seg label { position: relative; display: grid; place-items: center; min-block-size: 38px; padding: 0 14px; border-radius: 6px; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
-  .seg label.on { background: var(--surface-raised); color: var(--text); font-weight: 550; }
-  .seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
-  .seg label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-  .wrap { container-type: inline-size; container-name: docker; }
+  .wrap { container-type: inline-size; container-name: docker; --container-cols: minmax(0, 2fr) minmax(0, 1fr) 64px 78px 270px; }
   .list { background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); overflow: clip; }
   .nomatch { padding: 24px; text-align: center; }
+  .columns { display: none; }
+  @container docker (min-width: 760px) {
+    .columns { display: grid; grid-template-columns: var(--container-cols); gap: 12px; padding: 0 13px 8px; }
+    .columns span:last-child { text-align: end; }
+  }
 
-  .empty { display: grid; justify-items: center; gap: 8px; padding: 56px 16px; text-align: center; color: var(--text-muted); border: 1px dashed var(--outline-strong); border-radius: var(--radius); }
-  .mark { display: grid; place-items: center; inline-size: 64px; block-size: 64px; border: 1px dashed var(--outline-strong); border-radius: var(--radius); color: var(--series-cpu); margin-block-end: 8px; }
+  .empty { display: grid; gap: 5px; padding: var(--pad); color: var(--text-muted); background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); }
   .empty h2 { font-size: var(--fs-title); font-weight: 650; color: var(--text); }
 </style>

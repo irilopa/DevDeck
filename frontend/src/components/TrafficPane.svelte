@@ -23,6 +23,7 @@
 {:else}
   <div class="rwrap"><div class="cards">
     {#each shown as i (i.name)}
+      {@const scale = Math.max(niceMax(i.rxHist), niceMax(i.txHist))}
       <section class="card" class:off={!i.up} aria-labelledby="if-{i.name}">
         <header>
           <h2 id="if-{i.name}" class="num">{i.name}</h2>
@@ -30,13 +31,13 @@
         </header>
         <p class="caption num addrs">{i.addrs.length ? i.addrs.join(' · ') : '–'}</p>
         <div class="lanes">
-          <div class="lane" style:--c="var(--series-cpu)">
+          <div class="lane" style:--c="var(--series-rx)">
             <p class="cap"><span class="lbl">↓ {t('net.down')}</span><span class="num val">{rate(i.rxRate)}</span></p>
-            <div class="plot"><Chart data={i.rxHist} capacity={cap} color="var(--series-cpu)" label={t('net.chart.rx', i.name, secs)} max={niceMax(i.rxHist)} grid={false} dot={false} /></div>
+            <div class="plot"><Chart data={i.rxHist} capacity={cap} color="var(--series-rx)" label={t('net.chart.rx', i.name, secs, rate(scale))} max={scale} axis={rate} dot={false} /></div>
           </div>
-          <div class="lane" style:--c="var(--series-mem)">
+          <div class="lane" style:--c="var(--series-tx)">
             <p class="cap"><span class="lbl">↑ {t('net.up')}</span><span class="num val">{rate(i.txRate)}</span></p>
-            <div class="plot"><Chart data={i.txHist} capacity={cap} color="var(--series-mem)" label={t('net.chart.tx', i.name, secs)} max={niceMax(i.txHist)} grid={false} dot={false} /></div>
+            <div class="plot"><Chart data={i.txHist} capacity={cap} color="var(--series-tx)" label={t('net.chart.tx', i.name, secs, rate(scale))} max={scale} axis={rate} dot={false} /></div>
           </div>
         </div>
         <p class="caption tot">{t('net.total')}: ↓ {bytes(i.rxBytes)} · ↑ {bytes(i.txBytes)}</p>

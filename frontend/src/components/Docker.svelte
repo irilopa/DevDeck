@@ -5,6 +5,7 @@
   import { backend } from '../lib/session'
   import type { ComposeProject, Container } from '../lib/types'
   import ComposePane from './ComposePane.svelte'
+  import ContainerDiagnosis from './ContainerDiagnosis.svelte'
   import ContainersPane from './ContainersPane.svelte'
   import DockerUnavailable from './DockerUnavailable.svelte'
   import ImagesPane from './ImagesPane.svelte'
@@ -15,6 +16,7 @@
   interface LogTarget { title: string; subtitle: string; name: string; open: (tail: number) => Promise<string> }
 
   let logs = $state<LogTarget | null>(null)
+  let diagnosis = $state<Container | null>(null)
   let panel = $state<HTMLElement>()
 
   const ok = $derived(docker.status?.code === 'ok')
@@ -51,7 +53,7 @@
 
   onMount(() => {
     const onfind = () => {
-      if (logs) return // el visor de registros atiende su propia búsqueda
+      if (logs || diagnosis) return
       const el = panel?.querySelector<HTMLInputElement>('input[type=search]')
       el?.focus()
       el?.select()
@@ -64,7 +66,7 @@
 {#if logs}
   <LogsView {...logs} onclose={() => (logs = null)} />
 {:else}
-  <header class="head">
+  <header class="page-heading">
     <h1>{t('tab.docker')}</h1>
     <p class="caption status">
       {#if ok && docker.containers}<span class="live" aria-hidden="true"></span>{t('docker.count', running, docker.containers.length)}{/if}
@@ -76,13 +78,13 @@
   {:else if !ok}
     <DockerUnavailable status={docker.status} />
   {:else}
-    <div class="subs" role="tablist" aria-label={t('sub.label')} tabindex="-1" {onkeydown}>
+    <div class="subtabs" role="tablist" aria-label={t('sub.label')} tabindex="-1" {onkeydown}>
       {#each subs as s (s.id)}
         <button type="button" role="tab" id="sub-{s.id}" aria-selected={docker.sub === s.id} aria-controls="subpanel" tabindex={docker.sub === s.id ? 0 : -1} onclick={() => (docker.sub = s.id)}>{t(s.label)}</button>
       {/each}
     </div>
     <div id="subpanel" role="tabpanel" aria-labelledby="sub-{docker.sub}" bind:this={panel}>
-      {#if docker.sub === 'containers'}<ContainersPane onlogs={containerLogs} />
+      {#if docker.sub === 'containers'}<ContainersPane onlogs={containerLogs} oninspect={(c) => (diagnosis = c)} />
       {:else if docker.sub === 'images'}<ImagesPane />
       {:else if docker.sub === 'volumes'}<VolumesPane />
       {:else if docker.sub === 'networks'}<NetworksPane />
@@ -91,18 +93,14 @@
   {/if}
 {/if}
 
+{#if diagnosis}
+  {@const container = diagnosis}
+  <ContainerDiagnosis {container} onclose={() => (diagnosis = null)} onlogs={() => containerLogs(container)} />
+{/if}
+
 <style>
-  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-block-end: 12px; }
-  h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
   .status { display: flex; align-items: center; gap: 8px; }
   .live { inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 25%, transparent); }
   .loading { padding: 24px 0; }
 
-  .subs { display: flex; gap: 4px; margin-block-end: var(--gap); border-block-end: 1px solid var(--outline); overflow-x: auto; }
-  .subs button {
-    min-block-size: var(--hit); padding: 0 16px; background: none; border: 0; border-block-end: 2px solid transparent;
-    color: var(--text-muted); font-weight: 500; cursor: pointer; white-space: nowrap;
-  }
-  .subs button:hover { color: var(--text); }
-  .subs button[aria-selected='true'] { color: var(--text); border-block-end-color: var(--series-cpu); font-weight: 600; }
 </style>

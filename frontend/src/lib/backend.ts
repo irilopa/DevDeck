@@ -1,7 +1,7 @@
 import { createDockerMock, createMock, createNetMock, createServicesMock } from './mock'
 import type {
   AppState, ComposeActionName, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork,
-  AlertEvent, DnsResult, DnsType, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+  AlertEvent, AlertRecord, ContainerDiagnosis, DnsResult, DnsType, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
 } from './types'
 
 // Contrato con el backend Go (internal/api.Bridge). Wails inyecta
@@ -15,6 +15,7 @@ interface Bound {
   Kill(pid: number): Promise<void>
   Alive(pid: number): Promise<boolean>
   DockerRefresh(): Promise<void>
+  DiagnoseContainer(id: string): Promise<ContainerDiagnosis>
   ContainerAction(id: string, action: string): Promise<void>
   OpenTerminal(id: string): Promise<void>
   CopyText(text: string): Promise<void>
@@ -48,6 +49,7 @@ interface Bound {
   ToolVersions(): Promise<ToolVersion[]>
   GetSettings(): Promise<Settings>
   SaveSettings(s: Settings): Promise<Settings>
+  AlertHistory(): Promise<AlertRecord[]>
   Quit(): Promise<void>
 }
 interface WailsRuntime {
@@ -91,6 +93,7 @@ export interface Backend {
   quit(): void
 
   dockerRefresh(): Promise<void>
+  diagnoseContainer(id: string): Promise<ContainerDiagnosis>
   containerAction(id: string, action: ContainerAction): Promise<void>
   openTerminal(id: string): Promise<void>
   copyText(text: string): Promise<void>
@@ -125,6 +128,7 @@ export interface Backend {
   toolVersions(): Promise<ToolVersion[]>
   getSettings(): Promise<Settings>
   saveSettings(s: Settings): Promise<Settings>
+  alertHistory(): Promise<AlertRecord[]>
   onAlert(cb: (a: AlertEvent) => void): () => void
   networkRefresh(): Promise<void>
   pingHost(host: string, count: number): Promise<PingResult>
@@ -153,6 +157,7 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     onSnapshotError: (cb) => rt.EventsOn(SNAPSHOT_ERROR_EVENT, cb),
     quit: () => void b.Quit(),
     dockerRefresh: () => b.DockerRefresh(),
+    diagnoseContainer: (id) => b.DiagnoseContainer(id),
     containerAction: (id, a) => b.ContainerAction(id, a),
     openTerminal: (id) => b.OpenTerminal(id),
     copyText: (t) => b.CopyText(t),
@@ -185,6 +190,7 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     toolVersions: () => b.ToolVersions(),
     getSettings: () => b.GetSettings(),
     saveSettings: (x) => b.SaveSettings(x),
+    alertHistory: () => b.AlertHistory(),
     onAlert: (cb) => rt.EventsOn(EV.alert, cb),
     networkRefresh: () => b.NetworkRefresh(),
     pingHost: (h, n) => b.PingHost(h, n),
@@ -251,6 +257,7 @@ function mockBackend(): Backend {
     onSnapshotError: () => () => {},
     quit: async () => console.info('[mock] quit'),
     dockerRefresh: async () => dk.refresh(),
+    diagnoseContainer: (id) => delay(undefined).then(() => dk.diagnose(id)),
     containerAction: (id, a) => dk.action(id, a),
     openTerminal: async (id) => console.info('[mock] terminal', id),
     copyText: async (t) => void navigator.clipboard?.writeText(t).catch(() => {}),
@@ -283,6 +290,7 @@ function mockBackend(): Backend {
     toolVersions: async () => sv.tools(),
     getSettings: async () => sv.settings(m.state),
     saveSettings: async (x) => sv.save(m.state, x),
+    alertHistory: async () => sv.alertHistory(),
     onAlert: (cb) => sv.onAlert(cb),
     networkRefresh: async () => nk.refresh(),
     pingHost: (h, n) => nk.ping(h, n),

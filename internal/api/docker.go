@@ -210,6 +210,31 @@ func (b *Bridge) DockerRefresh() {
 	}
 }
 
+type containerDiagnoser interface {
+	Diagnose(context.Context, string) (dockerx.ContainerDiagnosis, error)
+}
+
+func (b *Bridge) DiagnoseContainer(id string) (ContainerDiagnosisDTO, error) {
+	s := b.s
+	if s.docker == nil {
+		return ContainerDiagnosisDTO{}, errDockerOff
+	}
+	if !dockerx.ValidID(id) {
+		return ContainerDiagnosisDTO{}, fmt.Errorf("identificador de contenedor no válido: %q", id)
+	}
+	client, ok := s.docker.client.(containerDiagnoser)
+	if !ok {
+		return ContainerDiagnosisDTO{}, errors.New("este cliente de Docker no ofrece diagnósticos")
+	}
+	s.mu.Lock()
+	root := s.root
+	s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(root, 10*time.Second)
+	defer cancel()
+	result, err := client.Diagnose(ctx, id)
+	return ContainerDiagnosisDTO(result), err
+}
+
 // ContainerAction ejecuta start, stop, restart, pause, unpause o remove.
 // El identificador se valida aquí además de en el cliente.
 func (b *Bridge) ContainerAction(id, action string) error {

@@ -41,9 +41,9 @@
 {#if logs}
   <LogsView {...logs} onclose={() => (logs = null)} />
 {:else}
-  <header class="head"><h1>{t('tab.services')}</h1></header>
+  <header class="page-heading"><h1>{t('tab.services')}</h1></header>
   {#if !hasUnits}<p class="caption note">{t('svc.linuxonly')}</p>{/if}
-  <div class="subs" role="tablist" aria-label={t('svc.sub.label')} tabindex="-1" {onkeydown}>
+  <div class="subtabs" role="tablist" aria-label={t('svc.sub.label')} tabindex="-1" {onkeydown}>
     {#each subs as s (s.id)}
       <button type="button" role="tab" id="ssub-{s.id}" aria-selected={sub === s.id} aria-controls="spanel" tabindex={sub === s.id ? 0 : -1} onclick={() => (sub = s.id)}>{t(s.label)}</button>
     {/each}
@@ -54,11 +54,5 @@
 {/if}
 
 <style>
-  .head { margin-block-end: 12px; }
   .note { margin-block-end: 12px; }
-  h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
-  .subs { display: flex; gap: 4px; margin-block-end: var(--gap); border-block-end: 1px solid var(--outline); overflow-x: auto; }
-  .subs button { min-block-size: var(--hit); padding: 0 16px; background: none; border: 0; border-block-end: 2px solid transparent; color: var(--text-muted); font-weight: 500; cursor: pointer; white-space: nowrap; }
-  .subs button:hover { color: var(--text); }
-  .subs button[aria-selected='true'] { color: var(--text); border-block-end-color: var(--series-cpu); font-weight: 600; }
 </style>

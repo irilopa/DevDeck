@@ -10,13 +10,22 @@
   let saved = $state<Settings | null>(null)
   let form = $state<Settings | null>(null)
   let saving = $state(false)
+  let loadError = $state('')
 
   const dirty = $derived(!!saved && !!form && JSON.stringify(saved) !== JSON.stringify(form))
   const themes: ThemeSetting[] = ['system', 'dark', 'light']
 
-  onMount(() => {
-    void backend.getSettings().then((s) => { saved = s; form = { ...s } })
-  })
+  async function load() {
+    loadError = ''
+    try {
+      saved = await backend.getSettings()
+      form = { ...saved }
+    } catch (err) {
+      loadError = t('set.load.failed', errText(err))
+    }
+  }
+
+  onMount(() => { void load() })
 
   async function save(e: Event) {
     e.preventDefault()
@@ -39,7 +48,7 @@
   $effect(() => { if (form) applyTheme(form.theme) })
 </script>
 
-<header class="head"><h1>{t('set.title')}</h1></header>
+<header class="page-heading"><h1>{t('set.title')}</h1></header>
 
 {#if form}
   <form onsubmit={save} class="form">
@@ -47,9 +56,9 @@
       <legend>{t('set.appearance')}</legend>
       <div class="row">
         <span class="lbl" id="lbl-theme">{t('set.theme')}</span>
-        <div class="seg" role="radiogroup" aria-labelledby="lbl-theme">
+        <div class="segmented themes" role="radiogroup" aria-labelledby="lbl-theme">
           {#each themes as th (th)}
-            <label class:on={form.theme === th}>
+            <label>
               <input type="radio" name="theme" value={th} bind:group={form.theme} />
               <span>{t(`set.theme.${th}` as Key)}</span>
             </label>
@@ -98,28 +107,33 @@
       <button type="submit" class="btn primary" disabled={!dirty || saving}>{t('set.save')}</button>
     </div>
   </form>
+{:else if loadError}
+  <p class="rerr" role="alert">{loadError}</p>
+  <button type="button" class="btn" onclick={load}>{t('set.retry')}</button>
+{:else}
+  <p class="muted" role="status">{t('set.loading')}</p>
 {/if}
 
 <style>
-  .head { margin-block-end: 16px; }
-  h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
   .form { display: grid; gap: 16px; max-inline-size: 760px; }
-  fieldset { margin: 0; padding: 4px 16px 8px; background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); }
+  fieldset { min-inline-size: 0; margin: 0; padding: 4px 16px 8px; background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); }
   legend { padding: 0 6px; font-weight: 650; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 10px 0; border-block-start: 1px solid var(--outline); min-block-size: var(--hit); }
   .row:first-of-type { border-block-start: 0; }
   .lbl { display: grid; gap: 2px; }
   .lbl small { color: var(--text-muted); font-size: var(--fs-caption); max-inline-size: 46ch; }
   .range { display: flex; align-items: center; gap: 12px; }
-  .range input { inline-size: 180px; accent-color: var(--series-cpu); min-block-size: var(--hit); }
+  .range input { inline-size: 180px; accent-color: var(--control-accent); min-block-size: var(--hit); }
   output { min-inline-size: 4ch; text-align: end; font-variant-numeric: tabular-nums; }
-  .switch { inline-size: 22px; block-size: 22px; accent-color: var(--series-cpu); flex: none; }
-  .seg { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--outline-strong); border-radius: var(--radius-s); background: var(--surface); }
-  .seg label { position: relative; display: grid; place-items: center; min-block-size: 38px; padding: 0 14px; border-radius: 6px; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
-  .seg label.on { background: var(--surface-raised); color: var(--text); font-weight: 550; }
-  .seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
-  .seg label:has(input:focus-visible), .switch:focus-visible, .range input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .path { color: var(--text-muted); }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; }
-  .primary { background: color-mix(in oklab, var(--series-cpu) 22%, var(--surface)); border-color: var(--series-cpu); }
+  .switch { inline-size: 22px; block-size: 22px; accent-color: var(--control-accent); flex: none; }
+  .path { color: var(--text-muted); overflow-wrap: anywhere; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .primary { background: color-mix(in oklab, var(--control-accent) 22%, var(--surface)); border-color: var(--control-accent); }
+  @media (max-width: 560px) {
+    fieldset { padding-inline: 12px; }
+    .row { gap: 10px; }
+    .row:not(:has(.switch)) { flex-direction: column; align-items: stretch; }
+    .themes { align-self: start; }
+    .range input { flex: 1; inline-size: auto; min-inline-size: 0; }
+  }
 </style>

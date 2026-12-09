@@ -301,6 +301,10 @@ func (f *fakeLoad) Sample(context.Context) (sysmon.Snapshot, error) {
 }
 func (f *fakeLoad) History() sysmon.History { return sysmon.History{} }
 func (f *fakeLoad) HasData() bool           { return true }
+func (f *fakeLoad) SampleAlerts(ctx context.Context) (sysmon.AlertMetrics, error) {
+	snap, err := f.Sample(ctx)
+	return sysmon.AlertMetrics{CPUTotal: snap.CPUTotal, CPUOK: true, Mem: snap.Mem, MemOK: true, Disks: snap.Disks, DisksOK: true}, err
+}
 
 type fakeNotifier struct {
 	mu  sync.Mutex
@@ -325,7 +329,7 @@ func newAlertService(t *testing.T, notifier alerts.Notifier) (*Service, *recorde
 	rec := &recorder{}
 	s := NewService(load, &fakeCtl{}, config.NewHolder(config.Default()), &fakeStore{}, rec, discardLogger(), "test")
 	s.interval = func() time.Duration { return time.Millisecond }
-	s.EnableAlerts(notifier)
+	s.EnableAlerts(notifier, load, &alerts.History{})
 	s.alerts.first = time.Millisecond
 	s.alerts.every = func() time.Duration { return 2 * time.Millisecond }
 	s.alerts.eval = alerts.NewEvaluator(3, time.Hour, 5)
@@ -336,7 +340,7 @@ func newAlertService(t *testing.T, notifier alerts.Notifier) (*Service, *recorde
 
 func TestAlertsFireOnceAfterThreeSamplesWithoutAnyTab(t *testing.T) {
 	n := &fakeNotifier{}
-	_, rec, load := newAlertService(t, n)
+	s, rec, load := newAlertService(t, n)
 	load.set(97, 10, 10) // CPU ≥ 90 (umbral por defecto) de forma sostenida
 	waitFor(t, "alerta de CPU", func() bool { return n.count() >= 1 })
 	time.Sleep(40 * time.Millisecond)
@@ -350,20 +354,33 @@ func TestAlertsFireOnceAfterThreeSamplesWithoutAnyTab(t *testing.T) {
 	if !n.urg[0] {
 		t.Fatal("≥95 % es urgente")
 	}
+	history := s.Bridge().AlertHistory()
+	if len(history) != 1 || history[0].Key != a.Key || history[0].Value != a.Value || history[0].Threshold != a.Threshold || history[0].At <= 0 {
+		t.Fatalf("historial: %+v", history)
+	}
 }
 
 func TestAlertsCoverRAMAndEachDisk(t *testing.T) {
 	n := &fakeNotifier{}
-	_, rec, load := newAlertService(t, n)
+	s, rec, load := newAlertService(t, n)
 	load.set(10, 93, 96)
 	waitFor(t, "ram y disco", func() bool { return rec.count(EventAlert) >= 2 })
 	keys := []string{}
 	for _, e := range rec.all(EventAlert) {
-		keys = append(keys, e.data.(AlertDTO).Key)
+		a := e.data.(AlertDTO)
+		keys = append(keys, a.Key)
+		if a.Critical != (a.Key == "disk:/") {
+			t.Errorf("gravedad incorrecta para %s: %t", a.Key, a.Critical)
+		}
 	}
 	slices.Sort(keys)
 	if !slices.Equal(keys, []string{"disk:/", "ram"}) {
 		t.Fatalf("%v (/home al 10 %% no avisa)", keys)
+	}
+	for _, entry := range s.Bridge().AlertHistory() {
+		if entry.Critical != (entry.Key == "disk:/") {
+			t.Errorf("gravedad incorrecta en historial para %s: %t", entry.Key, entry.Critical)
+		}
 	}
 }
 
@@ -422,7 +439,8 @@ func TestSettingsAndServicesJSONContract(t *testing.T) {
 	check("unit", UnitDTO{}, "name", "description", "load", "active", "sub", "enabled")
 	check("env", EnvVarDTO{}, "name", "value", "secret")
 	check("tool", ToolDTO{}, "name", "version", "path", "found")
-	check("alert", AlertDTO{}, "key", "label", "value", "threshold", "title", "body")
+	check("alert", AlertDTO{}, "key", "label", "value", "threshold", "title", "body", "critical")
+	check("alert history", AlertRecordDTO{}, "key", "label", "value", "threshold", "at", "critical")
 }
 
 func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }

@@ -137,6 +137,6 @@
   .pstatus { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .perr { grid-column: 1 / 3; color: var(--danger); overflow-wrap: anywhere; }
   .bar { block-size: 6px; border-radius: 3px; background: var(--surface-raised); overflow: hidden; }
-  .bar span { display: block; block-size: 100%; background: var(--series-cpu); }
+  .bar span { display: block; block-size: 100%; background: var(--control-accent); }
   .pct { text-align: end; }
 </style>

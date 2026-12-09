@@ -10,12 +10,13 @@ import (
 )
 
 type fakeSource struct {
-	cpu     float64
-	cpuErr  error
-	procs   []Process
-	procErr error
-	memTot  uint64
-	calls   int
+	cpu          float64
+	cpuErr       error
+	procs        []Process
+	procErr      error
+	memTot       uint64
+	calls        int
+	processCalls int
 }
 
 func (f *fakeSource) CPU(context.Context) (float64, []float64, error) {
@@ -29,7 +30,10 @@ func (f *fakeSource) Swap(context.Context) (Swap, error)            { return Swa
 func (f *fakeSource) Disks(context.Context) ([]Disk, error)         { return nil, nil }
 func (f *fakeSource) Load(context.Context) (Load, error)            { return Load{L1: 1}, nil }
 func (f *fakeSource) Uptime(context.Context) (time.Duration, error) { return time.Hour, nil }
-func (f *fakeSource) Processes(context.Context) ([]Process, error)  { return f.procs, f.procErr }
+func (f *fakeSource) Processes(context.Context) ([]Process, error) {
+	f.processCalls++
+	return f.procs, f.procErr
+}
 
 type clock struct{ t time.Time }
 
@@ -91,6 +95,22 @@ func TestSamplePartialFailure(t *testing.T) {
 	}
 	if h := m.History(); len(h.CPU) != 0 || len(h.Mem) != 1 {
 		t.Fatalf("historial: %+v", h)
+	}
+}
+
+func TestSampleAlertsSkipsDashboardWork(t *testing.T) {
+	src := &fakeSource{cpu: 37, memTot: 1000, procs: []Process{{PID: 1}}}
+	m := newMonitor(src, (&clock{t: time.Unix(100, 0)}).now)
+	metrics, err := m.SampleAlerts(t.Context())
+	if err != nil || !metrics.CPUOK || metrics.CPUTotal != 37 || !metrics.MemOK || !metrics.DisksOK {
+		t.Fatalf("métricas para alertas: %+v, error: %v", metrics, err)
+	}
+	if src.processCalls != 0 || m.HasData() || len(m.History().CPU) != 0 {
+		t.Fatal("las alertas no deben recorrer procesos ni actualizar el historial del dashboard")
+	}
+	snap, err := m.Sample(t.Context())
+	if err != nil || len(snap.TopCPU) != 1 || src.calls != 1 || src.processCalls != 1 {
+		t.Fatalf("el dashboard debe reutilizar las métricas y muestrear procesos: %+v, error: %v", snap, err)
 	}
 }
 

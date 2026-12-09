@@ -85,10 +85,10 @@
 </script>
 
 <div class="rtools">
-  <fieldset class="seg">
+  <fieldset class="segmented">
     <legend class="sr-only">{t('svc.scope.label')}</legend>
     {#each scopes as s (s.id)}
-      <label class:on={scope === s.id}>
+      <label>
         <input type="radio" name="svc-scope" value={s.id} checked={scope === s.id} onchange={() => setScope(s.id)} />
         <span>{t(s.label)}</span>
       </label>
@@ -98,10 +98,10 @@
     <Icon name="search" size={16} />
     <input type="search" bind:value={query} placeholder={t('svc.search.ph')} aria-label={t('svc.search')} />
   </label>
-  <fieldset class="seg">
+  <fieldset class="segmented">
     <legend class="sr-only">{t('svc.filter')}</legend>
     {#each filters as f (f.id)}
-      <label class:on={filter === f.id}>
+      <label>
         <input type="radio" name="svc-filter" value={f.id} bind:group={filter} />
         <span>{t(f.label)}</span>
       </label>
@@ -159,9 +159,4 @@
   .st-running { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 45%, var(--outline)); }
   .st-failed { color: var(--danger); border-color: var(--danger); }
   .st-transition { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 45%, var(--outline)); }
-  .seg { display: inline-flex; margin: 0; padding: 3px; gap: 2px; border: 1px solid var(--outline-strong); border-radius: var(--radius-s); background: var(--surface); }
-  .seg label { position: relative; display: grid; place-items: center; min-block-size: 38px; padding: 0 14px; border-radius: 6px; color: var(--text-muted); cursor: pointer; white-space: nowrap; }
-  .seg label.on { background: var(--surface-raised); color: var(--text); font-weight: 550; }
-  .seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
-  .seg label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 </style>

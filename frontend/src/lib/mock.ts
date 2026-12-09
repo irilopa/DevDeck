@@ -1,5 +1,6 @@
+import { t } from './i18n'
 import type {
-  AlertEvent, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion,
+  AlertEvent, AlertRecord, ContainerDiagnosis, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion,
   DnsResult, DnsType, ListenPort, NetConn, NetIface, NetSnapshot, NetSockets, PingResult, PortCheck,
   AppState, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork, DockerStatus, DockerVolume,
   LogBatch, LogEnd, LogLine, NetworkDetail, Proc, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
@@ -225,6 +226,16 @@ export function createDockerMock() {
 
   return {
     start, stop, action, startLogs, stopLogs,
+    diagnose(id: string): ContainerDiagnosis {
+      const c = list.find((item) => item.id === id)
+      if (!c) throw new Error(t('diagnosis.missing'))
+      const failed = c.state === 'exited' && c.status.startsWith('Exited (1)')
+      return {
+        state: c.state, health: c.status.includes('(healthy)') ? 'healthy' : '',
+        exitCode: c.state === 'exited' ? (failed ? 1 : 0) : null,
+        restartCount: failed ? 3 : 0, oomKilled: false, error: '',
+      }
+    },
     emitLog: (stream: string, lines: LogLine[]) => emit('logs', { stream, lines }),
     trackLog: (id: string, t: ReturnType<typeof setInterval>) => void logTimers.set(id, t),
     refresh: () => publish(),
@@ -423,7 +434,10 @@ export function createServicesMock(sink: LogSink) {
     mk('dbus.service', 'D-Bus User Message Bus', 'active', 'running', 'static'),
   ]
   const lists = { system, user }
-  const handlers = new Set<(a: AlertEvent) => void>()
+  const alertMode = new URLSearchParams(location.search).get('alerts')
+  const history: AlertRecord[] = alertMode === 'demo'
+    ? [{ key: 'disk:/', label: 'Disco /', value: 94, threshold: 90, at: Date.now() - 3_600_000, critical: false }]
+    : []
   let n = 1
   return {
     list: (sc: Scope) => structuredClone(lists[sc]),
@@ -469,11 +483,16 @@ export function createServicesMock(sink: LogSink) {
       Object.assign(st, { theme: x.theme, refreshSeconds: x.refreshSeconds, publicIpEnabled: x.publicIpEnabled })
       return x
     },
+    alertHistory: () => [...history],
     onAlert(cb: (a: AlertEvent) => void) {
-      handlers.add(cb)
+      if (alertMode === 'empty') return () => {}
       // Demostración: una alerta a los 6 s de abrir la interfaz.
-      const t = setTimeout(() => cb({ key: 'cpu', label: 'CPU', value: 96, threshold: 90, title: 'DevDeck: CPU al 96 %', body: 'Supera el umbral configurado del 90 %.' }), 6000)
-      return () => { handlers.delete(cb); clearTimeout(t) }
+      const timer = setTimeout(() => {
+        const record = { key: 'cpu', label: 'CPU', value: 96, threshold: 90, critical: true }
+        history.unshift({ ...record, at: Date.now() })
+        cb({ ...record, title: 'DevDeck: CPU al 96 %', body: 'Supera el umbral configurado del 90 %.' })
+      }, 6000)
+      return () => clearTimeout(timer)
     },
   }
 }

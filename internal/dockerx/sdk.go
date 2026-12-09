@@ -46,6 +46,32 @@ func (s *SDK) Containers(ctx context.Context) ([]Container, error) {
 	return out, nil
 }
 
+func (s *SDK) Diagnose(ctx context.Context, id string) (ContainerDiagnosis, error) {
+	if !ValidID(id) {
+		return ContainerDiagnosis{}, fmt.Errorf("identificador de contenedor no válido: %q", id)
+	}
+	info, err := s.cli.ContainerInspect(ctx, id)
+	if err != nil {
+		return ContainerDiagnosis{}, fmt.Errorf("inspeccionar %s: %w", id, err)
+	}
+	if info.ContainerJSONBase == nil || info.State == nil {
+		return ContainerDiagnosis{}, fmt.Errorf("Docker no devolvió el estado del contenedor %s", id)
+	}
+	state := info.State
+	result := ContainerDiagnosis{
+		State: state.Status, RestartCount: info.RestartCount,
+		OOMKilled: state.OOMKilled, Error: state.Error,
+	}
+	if state.Health != nil {
+		result.Health = state.Health.Status
+	}
+	switch state.Status {
+	case container.StateExited, container.StateDead, container.StateRestarting:
+		result.ExitCode = &state.ExitCode
+	}
+	return result, nil
+}
+
 func (s *SDK) Do(ctx context.Context, id string, a Action) error {
 	if !ValidID(id) {
 		return fmt.Errorf("identificador de contenedor no válido: %q", id)

@@ -31,7 +31,7 @@ export interface AppState {
   servicesEnabled: boolean
 }
 
-export type TabId = 'dashboard' | 'docker' | 'network' | 'services' | 'settings'
+export type TabId = 'dashboard' | 'docker' | 'network' | 'services' | 'alerts' | 'settings'
 
 export type ContainerState = 'running' | 'paused' | 'exited' | 'created' | 'restarting' | 'dead' | 'removing' | string
 
@@ -54,6 +54,15 @@ export interface ContainerStat {
   memPercent: number
   netRx: number
   netTx: number
+}
+
+export interface ContainerDiagnosis {
+  state: ContainerState
+  health: string
+  exitCode: number | null
+  restartCount: number
+  oomKilled: boolean
+  error: string
 }
 
 export type DockerStatusCode = 'ok' | 'no-daemon' | 'permission' | 'unknown'
@@ -111,4 +120,5 @@ export interface Settings {
   minimizeToTray: boolean; notifications: boolean; publicIpEnabled: boolean
   trayAvailable: boolean; configPath: string
 }
-export interface AlertEvent { key: string; label: string; value: number; threshold: number; title: string; body: string }
+export interface AlertEvent { key: string; label: string; value: number; threshold: number; title: string; body: string; critical: boolean }
+export interface AlertRecord { key: string; label: string; value: number; threshold: number; at: number; critical: boolean }

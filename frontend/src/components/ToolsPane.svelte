@@ -206,6 +206,6 @@
   .chk input { inline-size: 18px; block-size: 18px; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .big { font-size: 18px; font-weight: 600; }
-  .lnk { background: none; border: 0; color: var(--series-cpu); cursor: pointer; padding: 6px 8px; min-block-size: 32px; border-radius: var(--radius-s); }
+  .lnk { background: none; border: 0; color: var(--control-accent); cursor: pointer; padding: 6px 8px; min-block-size: 32px; border-radius: var(--radius-s); }
   .lnk:hover { text-decoration: underline; }
 </style>

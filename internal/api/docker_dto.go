@@ -16,6 +16,15 @@ type ContainerDTO struct {
 	Created int64    `json:"created"`
 }
 
+type ContainerDiagnosisDTO struct {
+	State        string `json:"state"`
+	Health       string `json:"health"`
+	ExitCode     *int   `json:"exitCode"`
+	RestartCount int    `json:"restartCount"`
+	OOMKilled    bool   `json:"oomKilled"`
+	Error        string `json:"error"`
+}
+
 type StatDTO struct {
 	CPU        float64 `json:"cpu"`
 	MemUsed    uint64  `json:"memUsed"`

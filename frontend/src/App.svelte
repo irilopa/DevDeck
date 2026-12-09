@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
+  import Alerts from './components/Alerts.svelte'
   import ConfirmHost from './components/ConfirmHost.svelte'
   import Dashboard from './components/Dashboard.svelte'
   import Docker from './components/Docker.svelte'
@@ -14,41 +15,46 @@
   import { applyTheme } from './lib/theme'
   import { backend } from './lib/session'
   import { t, type Key } from './lib/i18n'
-  import type { Snapshot, TabId, ThemeSetting } from './lib/types'
+  import type { AlertRecord, Snapshot, TabId } from './lib/types'
 
   let tab = $state<TabId>('dashboard')
   let snap = $state<Snapshot | null>(null)
   let snapError = $state('')
+  let alertRecords = $state<AlertRecord[] | null>(null)
+  let alertError = $state(false)
+  let alertRequest = 0
   let main: HTMLElement
 
   async function select(id: TabId) {
     if (id === tab) return
-    const swap = () => {
-      tab = id
-      void backend.setActiveTab(id)
+    tab = id
+    void backend.setActiveTab(id)
+    if (id === 'alerts') void refreshAlerts()
+    await tick()
+    main.scrollTop = 0
+    const heading = main.querySelector<HTMLElement>('h1')
+    heading?.setAttribute('tabindex', '-1')
+    heading?.focus({ preventScroll: true })
+  }
+
+  async function refreshAlerts() {
+    const request = ++alertRequest
+    try {
+      const records = await backend.alertHistory()
+      if (request === alertRequest) {
+        alertRecords = records
+        alertError = false
+      }
+    } catch {
+      if (request === alertRequest) alertError = true
     }
-    // El fundido es solo un extra: sin soporte o con movimiento reducido, cambio directo.
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (!document.startViewTransition || reduce) {
-      swap()
-    } else {
-      main.style.viewTransitionName = 'main'
-      const vt = document.startViewTransition(async () => {
-        swap()
-        await Promise.resolve()
-      })
-      await vt.finished.catch(() => {})
-      main.style.viewTransitionName = ''
-    }
-    // Tras el cambio, el lector de pantalla y el teclado parten del nuevo título.
-    main.querySelector<HTMLElement>('h1')?.setAttribute('tabindex', '-1')
-    main.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
   }
 
   function onkey(e: KeyboardEvent) {
     if (e.key === 'F5') {
       e.preventDefault() // sin esto el webview recargaría toda la página
       if (tab === 'services') window.dispatchEvent(new Event('devdeck:refresh'))
+      else if (tab === 'alerts') void refreshAlerts()
       else void (tab === 'docker' ? backend.dockerRefresh() : tab === 'network' ? backend.networkRefresh() : backend.refresh())
     } else if (e.ctrlKey && e.key.toLowerCase() === 'f') {
       e.preventDefault()
@@ -67,11 +73,15 @@
     const off2 = backend.onSnapshotError((m) => (snapError = m))
     const off3 = attachDocker(backend)
     const off4 = attachNet(backend)
-    const off5 = backend.onAlert((a) => toast(`${a.title}. ${a.body}`, 12000, 'error'))
+    const off5 = backend.onAlert((a) => {
+      toast(`${a.title}. ${a.body}`, 12000, a.critical ? 'critical' : 'warning')
+      if (tab === 'alerts') void refreshAlerts()
+    })
     void backend.getState().then((st) => {
       applyTheme(st.theme)
       tab = (st.lastTab as TabId) || 'dashboard'
       void backend.setActiveTab(tab)
+      if (tab === 'alerts') void refreshAlerts()
     })
     return () => {
       off1()
@@ -98,6 +108,8 @@
         <NetworkTab />
       {:else if tab === 'services'}
         <Services />
+      {:else if tab === 'alerts'}
+        <Alerts records={alertRecords} error={alertError} />
       {:else}
         <Settings />
       {/if}
@@ -109,8 +121,8 @@
 
 <style>
   .shell { display: flex; block-size: 100%; }
-  main { flex: 1; min-inline-size: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .page { max-inline-size: 1320px; margin-inline: auto; padding: 24px 28px 40px; }
-  :global(h1:focus) { outline: none; }
-  @media (max-width: 880px) { .page { padding: 16px; } }
+  main { flex: 1; min-inline-size: 0; min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
+  .page { max-inline-size: 1400px; margin-inline: auto; padding: clamp(16px, 2.5vw, 36px) clamp(14px, 2.5vw, 36px) 40px; }
+  :global(h1[tabindex='-1']:focus:not(:focus-visible)) { outline: none; }
+  @media (max-width: 560px) { .shell { flex-direction: column; } }
 </style>

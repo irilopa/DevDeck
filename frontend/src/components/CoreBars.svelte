@@ -17,8 +17,8 @@
 <style>
   .cores {
     display: grid;
-    grid-template-columns: repeat(var(--n), minmax(6px, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    gap: min(4px, calc(40cqw / var(--n)));
     block-size: 56px;
   }
   .core {
