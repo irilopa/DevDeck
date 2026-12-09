@@ -37,6 +37,8 @@ interface Bound {
   PrunePreview(kind: string): Promise<PrunePreview>
   PruneApply(kind: string, ids: string[]): Promise<PruneResult>
   ListCompose(): Promise<ComposeProject[]>
+  OpenComposeFile(): Promise<string>
+  ForgetCompose(name: string): Promise<void>
   ComposeAction(project: string, action: string): Promise<void>
   StartComposeLogs(project: string, tail: number): Promise<string>
   NetworkRefresh(): Promise<void>
@@ -125,6 +127,9 @@ export interface Backend {
   prunePreview(kind: PruneKind): Promise<PrunePreview>
   pruneApply(kind: PruneKind, ids: string[]): Promise<PruneResult>
   listCompose(): Promise<ComposeProject[]>
+  // Diálogo nativo para elegir un compose.yaml; devuelve el proyecto o '' si se cancela.
+  openComposeFile(): Promise<string>
+  forgetCompose(name: string): Promise<void>
   composeAction(project: string, action: ComposeActionName): Promise<void>
   startComposeLogs(project: string, tail: number): Promise<string>
   listServices(scope: Scope): Promise<ServiceUnit[]>
@@ -189,6 +194,8 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     prunePreview: (k) => b.PrunePreview(k),
     pruneApply: (k, ids) => b.PruneApply(k, ids),
     listCompose: () => b.ListCompose(),
+    openComposeFile: () => b.OpenComposeFile(),
+    forgetCompose: (n) => b.ForgetCompose(n),
     composeAction: (p, a) => b.ComposeAction(p, a),
     startComposeLogs: (p, tail) => b.StartComposeLogs(p, tail),
     listServices: (sc) => b.ListServices(sc),
@@ -294,6 +301,8 @@ function mockBackend(): Backend {
     prunePreview: async (k) => dk.prunePreview(k),
     pruneApply: async (k, ids) => dk.pruneApply(k, ids),
     listCompose: async () => dk.compose(),
+    openComposeFile: async () => dk.openComposeFile(),
+    forgetCompose: async (n) => dk.forgetCompose(n),
     composeAction: async (p, a) => dk.composeAction(p, a),
     startComposeLogs: async (p) => dk.startLogs(p),
     listServices: async (sc) => sv.list(sc),

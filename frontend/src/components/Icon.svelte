@@ -28,6 +28,8 @@
     warn: 'M12 4l9 16H3zM12 10v4M12 17.5v.01',
     check: 'M5 12l5 5 9-10',
     box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4m0 0 8-4m-8 4v8',
+    folder: 'M3 6h6l2 2h10v11H3z',
+    close: 'M6 6l12 12M18 6L6 18',
   }
 </script>
 

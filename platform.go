@@ -45,6 +45,20 @@ func (p *wailsPlatform) CopyText(text string) error {
 
 func (p *wailsPlatform) OpenTerminal(argv []string) error { return termx.Open(argv) }
 
+func (p *wailsPlatform) OpenFile(title, filterName, pattern string) (string, error) {
+	if p.ctx == nil {
+		return "", errors.New("la ventana aún no está lista")
+	}
+	path, err := runtime.OpenFileDialog(p.ctx, runtime.OpenDialogOptions{
+		Title:   title,
+		Filters: []runtime.FileFilter{{DisplayName: filterName, Pattern: pattern}},
+	})
+	if err != nil {
+		return "", fmt.Errorf("diálogo de abrir: %w", err)
+	}
+	return path, nil
+}
+
 func (p *wailsPlatform) OpenURL(url string) error {
 	runtime.BrowserOpenURL(p.ctx, url)
 	return nil

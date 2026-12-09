@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -245,7 +246,7 @@ func TestSaveSettingsRejectsInvalid(t *testing.T) {
 			t.Errorf("%s debería rechazarse", name)
 		}
 	}
-	if s.cfg.Get() != before || len(st.saved) != 0 {
+	if !reflect.DeepEqual(s.cfg.Get(), before) || len(st.saved) != 0 {
 		t.Fatal("un ajuste inválido no cambia nada")
 	}
 }

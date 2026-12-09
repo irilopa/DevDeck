@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -64,6 +66,7 @@ func (f *fakeFull) PullImage(ctx context.Context, ref string, on func(dockerx.Pu
 type fakeCompose struct {
 	mu    sync.Mutex
 	runs  []string
+	last  dockerx.ComposeProject
 	out   string
 	err   error
 	block chan struct{}
@@ -73,6 +76,7 @@ type fakeCompose struct {
 func (c *fakeCompose) Run(ctx context.Context, p dockerx.ComposeProject, action string) (string, error) {
 	c.mu.Lock()
 	c.runs = append(c.runs, action+":"+p.Name)
+	c.last = p
 	c.mu.Unlock()
 	if c.block != nil {
 		select {
@@ -427,4 +431,78 @@ func TestResourceJSONContract(t *testing.T) {
 	check("fail", PruneFailDTO{}, "label", "error")
 	check("compose", ComposeDTO{}, "name", "workingDir", "files", "services", "running", "total", "busy")
 	check("composeEvent", ComposeEventDTO{}, "project", "action", "state")
+}
+
+func TestOpenComposeFileWithoutContainers(t *testing.T) {
+	s, rec, ff, fc := newFullService(t)
+	ff.setList(composeContainers(), nil)
+	plat := s.docker.plat.(*fakePlatform)
+	b := s.Bridge()
+
+	plat.pick = "" // cancelado
+	if name, err := b.OpenComposeFile(); err != nil || name != "" {
+		t.Fatalf("cancelar: %q %v", name, err)
+	}
+
+	dir := filepath.Join(t.TempDir(), "tienda")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "compose.yaml")
+	if err := os.WriteFile(file, []byte("services:\n  web:\n    image: nginx\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plat.pick = file
+	name, err := b.OpenComposeFile()
+	if err != nil || name != "tienda" {
+		t.Fatalf("abrir: %q %v", name, err)
+	}
+	if got := s.cfg.Get().ComposeFiles; len(got) != 1 || got[0].File != file {
+		t.Fatalf("no se guardó: %+v", got)
+	}
+
+	list, err := b.ListCompose()
+	if err != nil || len(list) != 2 || list[1].Name != "tienda" || !list[1].Saved || list[1].Total != 0 || list[1].WorkingDir != dir || list[0].Saved {
+		t.Fatalf("lista: %+v %v", list, err)
+	}
+
+	if err := b.ComposeAction("tienda", "up"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "up", func() bool {
+		evs := rec.all(EventDockerCompose)
+		return len(evs) > 0 && evs[len(evs)-1].data.(ComposeEventDTO).State == "ok"
+	})
+	fc.mu.Lock()
+	last := fc.last
+	fc.mu.Unlock()
+	if last.Name != "tienda" || len(last.ConfigFiles) != 1 || last.ConfigFiles[0] != file || last.WorkingDir != dir {
+		t.Fatalf("proyecto pasado a compose: %+v", last)
+	}
+
+	if err := b.ForgetCompose("tienda"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := b.ListCompose(); len(list) != 1 {
+		t.Fatalf("tras olvidarlo no debe aparecer: %+v", list)
+	}
+	if err := b.ForgetCompose("../x"); err == nil {
+		t.Fatal("nombre inválido")
+	}
+}
+
+func TestOpenComposeFileRejectsNonCompose(t *testing.T) {
+	s, _, _, _ := newFullService(t)
+	plat := s.docker.plat.(*fakePlatform)
+	file := filepath.Join(t.TempDir(), "notas.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plat.pick = file
+	if _, err := s.Bridge().OpenComposeFile(); err == nil {
+		t.Fatal("debe rechazar un fichero que no es .yml/.yaml")
+	}
+	if len(s.cfg.Get().ComposeFiles) != 0 {
+		t.Fatal("no debe guardar nada")
+	}
 }

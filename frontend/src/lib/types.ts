@@ -91,9 +91,10 @@ export interface Prunable { id: string; label: string; size: number }
 export interface PrunePreview { kind: PruneKind; items: Prunable[]; bytes: number; exact: boolean }
 export interface PruneResult { removed: number; freed: number; failed: { label: string; error: string }[] }
 
-export type ComposeActionName = 'up' | 'down' | 'stop' | 'start' | 'restart'
+export type ComposeActionName = 'up' | 'down' | 'stop' | 'start' | 'restart' | 'pull'
 export interface ComposeProject {
   name: string; workingDir: string; files: string[]; services: string[]; running: number; total: number; busy: boolean
+  saved: boolean // abierto a mano desde su fichero compose
 }
 export interface ComposeEvent { project: string; action: string; state: 'running' | 'ok' | 'error'; output?: string; error?: string }
 

@@ -16,7 +16,7 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
   - Hacer: en `ContainerRow.svelte`, convertir cada puerto de `FormatPorts` (`internal/dockerx/parse.go`) en un enlace `http://localhost:PUERTO` que se abre con `BrowserOpenURL` de Wails. Solo puertos TCP publicados.
   - Hecho cuando: un clic en «8080→80/tcp» abre el navegador; los puertos sin publicar no son clicables.
 
-- [ ] **3. Lanzar Compose desde una carpeta**
+- [x] **3. Lanzar Compose desde una carpeta**
   - Ahora `Projects` (`internal/dockerx/compose.go`) solo encuentra proyectos que ya tienen contenedores.
   - Hacer: botón «Abrir proyecto…» que elige un `compose.yaml` o `docker-compose.yml`, lo guarda en la configuración (lista de proyectos recientes) y permite `up -d`, `down`, `pull` y ver los logs aunque no haya contenedores.
   - Hecho cuando: se puede levantar un proyecto desde cero sin terminal y sigue en la lista al reiniciar la app.

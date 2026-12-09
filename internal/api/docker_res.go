@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/ivan/devdeck/internal/config"
 	"github.com/ivan/devdeck/internal/dockerx"
 )
 
@@ -103,6 +106,7 @@ type ComposeDTO struct {
 	Running    int      `json:"running"`
 	Total      int      `json:"total"`
 	Busy       bool     `json:"busy"`
+	Saved      bool     `json:"saved"` // abierto a mano desde su fichero: se puede quitar de la lista
 }
 
 type ComposeEventDTO struct {
@@ -428,13 +432,104 @@ func (b *Bridge) composeProject(name string) (dockerx.Compose, dockerx.ComposePr
 	if err != nil {
 		return nil, dockerx.ComposeProject{}, err
 	}
-	// Rutas y ficheros salen siempre de las etiquetas de Docker, nunca de la interfaz.
-	for _, p := range dockerx.Projects(cs) {
+	// Rutas y ficheros salen de las etiquetas de Docker o de los proyectos que
+	// el usuario abrió con el diálogo nativo; nunca de la interfaz.
+	for _, p := range b.s.composeProjects(cs) {
 		if p.Name == name {
-			return d.compose, p, nil
+			return d.compose, p.ComposeProject, nil
 		}
 	}
 	return nil, dockerx.ComposeProject{}, fmt.Errorf("no existe el proyecto %q", name)
+}
+
+type composeEntry struct {
+	dockerx.ComposeProject
+	saved bool
+}
+
+// composeProjects une los proyectos que tienen contenedores con los abiertos
+// a mano. Un proyecto guardado aporta sus ficheros si las etiquetas no los
+// traen (o ya no existen), y aparece aunque no tenga contenedores.
+func (s *Service) composeProjects(cs []dockerx.Container) []composeEntry {
+	saved := s.cfg.Get().ComposeFiles
+	byName := map[string]config.ComposeFile{}
+	for _, f := range saved {
+		byName[f.Project] = f
+	}
+	var out []composeEntry
+	seen := map[string]bool{}
+	for _, p := range dockerx.Projects(cs) {
+		e := composeEntry{ComposeProject: p}
+		if f, ok := byName[p.Name]; ok {
+			e.saved = true
+			if !dockerx.FilesExist(p.ConfigFiles) {
+				e.ConfigFiles = []string{f.File}
+				if p.WorkingDir == "" {
+					e.WorkingDir = filepath.Dir(f.File)
+				}
+			}
+		}
+		seen[p.Name] = true
+		out = append(out, e)
+	}
+	for _, f := range saved {
+		if seen[f.Project] {
+			continue
+		}
+		out = append(out, composeEntry{saved: true, ComposeProject: dockerx.ComposeProject{
+			Name: f.Project, WorkingDir: filepath.Dir(f.File), ConfigFiles: []string{f.File},
+		}})
+	}
+	slices.SortFunc(out, func(a, b composeEntry) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// OpenComposeFile pide un fichero compose con el diálogo nativo y lo guarda
+// en la configuración para poder levantarlo aunque no tenga contenedores.
+// Devuelve el nombre del proyecto, o "" si el usuario cancela.
+func (b *Bridge) OpenComposeFile() (string, error) {
+	d := b.s.docker
+	if d == nil || d.compose == nil {
+		return "", errors.New("Docker Compose no está disponible")
+	}
+	path, err := d.plat.OpenFile("Abrir proyecto de Compose", "Compose (*.yml, *.yaml)", "*.yml;*.yaml")
+	if err != nil || path == "" {
+		return "", err
+	}
+	p, err := dockerx.ProjectFromFile(path)
+	if err != nil {
+		return "", err
+	}
+	c := b.s.cfg.Update(func(c *config.Config) {
+		list := []config.ComposeFile{{Project: p.Name, File: path}}
+		for _, f := range c.ComposeFiles {
+			if f.Project != p.Name {
+				list = append(list, f)
+			}
+		}
+		c.ComposeFiles = list
+	})
+	b.s.save(c)
+	return p.Name, nil
+}
+
+// ForgetCompose quita un proyecto de la lista de abiertos a mano. No toca sus
+// contenedores: si los tiene, sigue apareciendo por sus etiquetas.
+func (b *Bridge) ForgetCompose(name string) error {
+	if !dockerx.ValidProject(name) {
+		return fmt.Errorf("nombre de proyecto no válido: %q", name)
+	}
+	c := b.s.cfg.Update(func(c *config.Config) {
+		var list []config.ComposeFile
+		for _, f := range c.ComposeFiles {
+			if f.Project != name {
+				list = append(list, f)
+			}
+		}
+		c.ComposeFiles = list
+	})
+	b.s.save(c)
+	return nil
 }
 
 func (b *Bridge) ListCompose() ([]ComposeDTO, error) {
@@ -448,17 +543,18 @@ func (b *Bridge) ListCompose() ([]ComposeDTO, error) {
 	if err != nil {
 		return nil, err
 	}
+	projects := b.s.composeProjects(cs)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	out := []ComposeDTO{}
-	for _, p := range dockerx.Projects(cs) {
+	for _, p := range projects {
 		out = append(out, ComposeDTO{Name: p.Name, WorkingDir: p.WorkingDir, Files: nonNil(p.ConfigFiles),
-			Services: nonNil(p.Services), Running: p.Running, Total: p.Total, Busy: d.busy[p.Name]})
+			Services: nonNil(p.Services), Running: p.Running, Total: p.Total, Busy: d.busy[p.Name], Saved: p.saved})
 	}
 	return out, nil
 }
 
-// ComposeAction ejecuta up, down, stop, start o restart sobre un proyecto. Vuelve
+// ComposeAction ejecuta up, down, stop, start, restart o pull sobre un proyecto. Vuelve
 // enseguida; el resultado llega por docker:compose. Down no borra volúmenes.
 func (b *Bridge) ComposeAction(project, action string) error {
 	if !dockerx.ComposeActions[action] {

@@ -13,7 +13,16 @@ import (
 const (
 	MinRefresh = 1
 	MaxRefresh = 10
+	// MaxComposeFiles limita los proyectos de Compose abiertos a mano.
+	MaxComposeFiles = 20
 )
+
+// ComposeFile es un proyecto de Compose que el usuario abrió desde su fichero,
+// para poder levantarlo aunque todavía no tenga contenedores.
+type ComposeFile struct {
+	Project string `json:"project"`
+	File    string `json:"file"`
+}
 
 type Theme string
 
@@ -35,15 +44,16 @@ type Window struct {
 }
 
 type Config struct {
-	Version         int        `json:"version"`
-	Theme           Theme      `json:"theme"`
-	RefreshSeconds  int        `json:"refresh_seconds"`
-	Thresholds      Thresholds `json:"thresholds"`
-	Window          Window     `json:"window"`
-	LastTab         string     `json:"last_tab"`
-	MinimizeToTray  bool       `json:"minimize_to_tray"`
-	PublicIPEnabled bool       `json:"public_ip_enabled"`
-	Notifications   bool       `json:"notifications"`
+	Version         int           `json:"version"`
+	Theme           Theme         `json:"theme"`
+	RefreshSeconds  int           `json:"refresh_seconds"`
+	Thresholds      Thresholds    `json:"thresholds"`
+	Window          Window        `json:"window"`
+	LastTab         string        `json:"last_tab"`
+	MinimizeToTray  bool          `json:"minimize_to_tray"`
+	PublicIPEnabled bool          `json:"public_ip_enabled"`
+	Notifications   bool          `json:"notifications"`
+	ComposeFiles    []ComposeFile `json:"compose_files,omitempty"`
 }
 
 // Default devuelve la configuración inicial. El tema oscuro es el predeterminado.
@@ -78,6 +88,25 @@ func (c *Config) Normalize() {
 	if c.LastTab == "" {
 		c.LastTab = d.LastTab
 	}
+	c.ComposeFiles = normalizeCompose(c.ComposeFiles)
+}
+
+// normalizeCompose descarta entradas vacías, rutas relativas y proyectos
+// repetidos (gana la primera), y devuelve siempre una copia.
+func normalizeCompose(in []ComposeFile) []ComposeFile {
+	var out []ComposeFile
+	seen := map[string]bool{}
+	for _, f := range in {
+		if f.Project == "" || !filepath.IsAbs(f.File) || seen[f.Project] {
+			continue
+		}
+		seen[f.Project] = true
+		out = append(out, f)
+		if len(out) == MaxComposeFiles {
+			break
+		}
+	}
+	return out
 }
 
 func clamp(v, lo, hi int) int { return min(max(v, lo), hi) }

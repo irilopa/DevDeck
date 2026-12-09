@@ -115,6 +115,13 @@ type fakePlatform struct {
 	copied   []string
 	saved    []string
 	urls     []string
+	pick     string // respuesta del diálogo de abrir fichero
+}
+
+func (p *fakePlatform) OpenFile(title, filterName, pattern string) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pick, nil
 }
 
 func (p *fakePlatform) OpenURL(u string) error {

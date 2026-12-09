@@ -7,7 +7,7 @@ Panel de escritorio para gestionar **Docker** y **monitorizar el sistema** (CPU,
 | Pestaña | Contenido |
 |---|---|
 | **Dashboard** | CPU total y por núcleo, memoria (con caché), swap, discos, carga, tiempo encendido y top 10 de procesos. Terminar procesos con SIGTERM y, si no responden, SIGKILL con confirmación. |
-| **Docker** | Contenedores (estado, CPU/RAM en vivo, iniciar/parar/reiniciar/eliminar, terminal, registros en directo y diagnóstico), imágenes (descarga con progreso, prune), volúmenes, redes y proyectos Compose. |
+| **Docker** | Contenedores (estado, CPU/RAM en vivo, iniciar/parar/reiniciar/eliminar, terminal, registros en directo, diagnóstico y enlace a los puertos publicados), imágenes (descarga con progreso, prune), volúmenes, redes y proyectos Compose (también abiertos desde su `compose.yaml`, aunque aún no tengan contenedores). |
 | **Red** | Tráfico por interfaz con gráficas, puertos en escucha (con aviso si están expuestos), conexiones activas, ping, DNS, comprobación de puerto TCP e IP pública (opcional). |
 | **Servicios** | Servicios de systemd del sistema y del usuario (iniciar/parar/reiniciar/activar en el arranque, con polkit), registro con `journalctl`, variables de entorno (secretos ocultos) y versiones de herramientas de desarrollo. |
 | **Alertas** | Historial local de los últimos 100 avisos de CPU, memoria y disco, con hora, valor y umbral. |
@@ -50,7 +50,7 @@ La etiqueta `webkit2_41` es necesaria porque Ubuntu 24.04+ solo incluye WebKitGT
 
 ## Configuración
 
-El fichero está en `~/.config/devdeck/config.json` (o `$XDG_CONFIG_HOME/devdeck/`); en Windows, en `%AppData%\devdeck`. Se edita desde la pestaña Ajustes. Si el fichero está corrupto, DevDeck lo anota en el registro y arranca con los valores por defecto; el fichero se sobrescribe la próxima vez que se guarde algo (por ejemplo, al cerrar la ventana), así que haz una copia si quieres conservarlo.
+El fichero está en `~/.config/devdeck/config.json` (o `$XDG_CONFIG_HOME/devdeck/`); en Windows, en `%AppData%\devdeck`. Se edita desde la pestaña Ajustes. Los proyectos de Compose abiertos con «Abrir proyecto…» se guardan ahí (`compose_files`, como mucho 20); «Quitar de la lista» los olvida sin tocar sus contenedores. Si el fichero está corrupto, DevDeck lo anota en el registro y arranca con los valores por defecto; el fichero se sobrescribe la próxima vez que se guarde algo (por ejemplo, al cerrar la ventana), así que haz una copia si quieres conservarlo.
 
 ## Seguridad y privacidad
 

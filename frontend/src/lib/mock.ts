@@ -209,9 +209,9 @@ export function createDockerMock() {
     mkNet('bridge', 'bridge', ['172.17.0.0/16'], 1, true), mkNet('host', 'host', [], 0, true), mkNet('none', 'null', [], 0, true),
     mkNet('app_default', 'bridge', ['172.18.0.0/16'], 3, false, 'app'), mkNet('old_default', 'bridge', ['172.19.0.0/16'], 0),
   ]
-  const projects: ComposeProject[] = mode === 'empty' ? [] : [
-    { name: 'app', workingDir: '/home/usuario/proyectos/app', files: ['/home/usuario/proyectos/app/compose.yml'], services: ['cache', 'db', 'web'], running: 3, total: 4, busy: false },
-    { name: 'vaultwarden', workingDir: '/home/usuario/vaultwarden', files: ['/home/usuario/vaultwarden/docker-compose.yml'], services: ['caddy', 'vaultwarden'], running: 0, total: 2, busy: false },
+  let projects: ComposeProject[] = mode === 'empty' ? [] : [
+    { name: 'app', workingDir: '/home/usuario/proyectos/app', files: ['/home/usuario/proyectos/app/compose.yml'], services: ['cache', 'db', 'web'], running: 3, total: 4, busy: false, saved: false },
+    { name: 'vaultwarden', workingDir: '/home/usuario/vaultwarden', files: ['/home/usuario/vaultwarden/docker-compose.yml'], services: ['caddy', 'vaultwarden'], running: 0, total: 2, busy: false, saved: false },
   ]
   const unused = (kind: PruneKind) =>
     kind === 'images' ? imgs.filter((i) => !i.tags.length && !i.inUse).map((i) => ({ id: i.id, label: i.shortId, size: i.size }))
@@ -243,6 +243,16 @@ export function createDockerMock() {
     volumes: () => structuredClone(vols),
     networks: () => structuredClone(nets),
     compose: () => structuredClone(projects),
+    openComposeFile() {
+      if (projects.some((p) => p.name === 'tienda')) return 'tienda'
+      const dir = '/home/usuario/proyectos/tienda'
+      projects = [...projects, { name: 'tienda', workingDir: dir, files: [dir + '/compose.yaml'], services: [], running: 0, total: 0, busy: false, saved: true }]
+        .sort((a, b) => a.name.localeCompare(b.name))
+      return 'tienda'
+    },
+    forgetCompose(name: string) {
+      projects = projects.flatMap((p) => (p.name !== name ? [p] : p.total ? [{ ...p, saved: false }] : []))
+    },
     inspectNetwork(id: string): NetworkDetail {
       const n = nets.find((x) => x.id === id)
       if (!n) throw new Error('No such network')
@@ -307,7 +317,16 @@ export function createDockerMock() {
           emit('compose', { project: name, action, state: 'error', error: 'compose up falló: exit status 1', output: 'Network vaultwarden_default  Creating\nError response from daemon: Pool overlaps with other one on this address space' })
           return
         }
+        if (action === 'up' && p.total === 0) {
+          p.services = ['db', 'web']
+          p.total = 2
+        }
         p.running = action === 'up' || action === 'start' || action === 'restart' ? p.total : action === 'stop' || action === 'down' ? 0 : p.running
+        if (action === 'down') {
+          p.total = 0
+          p.services = []
+          if (!p.saved) projects = projects.filter((x) => x !== p)
+        }
         emit('compose', { project: name, action, state: 'ok', output: `Container ${name}-web-1  ${action}ed` })
         emit('changed', undefined)
       }, 1400)

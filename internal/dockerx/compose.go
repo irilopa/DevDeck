@@ -69,7 +69,7 @@ func Projects(cs []Container) []ComposeProject {
 
 // Compose ejecuta `docker compose`. Se invoca la CLI (no hay API de Compose en el SDK).
 type Compose interface {
-	// Run ejecuta up, down, stop, start o restart y devuelve la salida combinada.
+	// Run ejecuta up, down, stop, start, restart o pull y devuelve la salida combinada.
 	Run(ctx context.Context, p ComposeProject, action string) (string, error)
 	Logs(ctx context.Context, p ComposeProject, tail int) (LogReader, error)
 }
@@ -79,10 +79,10 @@ var projectRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 func ValidProject(n string) bool { return projectRe.MatchString(n) }
 
 // ComposeActions son las únicas operaciones permitidas.
-var ComposeActions = map[string]bool{"up": true, "down": true, "stop": true, "start": true, "restart": true}
+var ComposeActions = map[string]bool{"up": true, "down": true, "stop": true, "start": true, "restart": true, "pull": true}
 
-// validate comprueba el proyecto antes de ejecutar nada. up necesita los
-// ficheros de configuración; el resto funciona con solo el nombre del proyecto.
+// validate comprueba el proyecto antes de ejecutar nada. up y pull necesitan
+// los ficheros de configuración; el resto funciona con solo el nombre del proyecto.
 func (p ComposeProject) validate(needFiles bool) error {
 	if !ValidProject(p.Name) {
 		return errBadID("nombre de proyecto", p.Name)
@@ -113,7 +113,7 @@ func (p ComposeProject) validate(needFiles bool) error {
 
 // ComposeArgs construye los argumentos (sin shell: cada uno va por separado).
 func ComposeArgs(p ComposeProject, action string, tail int) ([]string, error) {
-	needFiles := action == "up"
+	needFiles := action == "up" || action == "pull"
 	if action != "logs" && !ComposeActions[action] {
 		return nil, fmt.Errorf("acción de compose no permitida: %q", action)
 	}
@@ -122,7 +122,7 @@ func ComposeArgs(p ComposeProject, action string, tail int) ([]string, error) {
 	}
 	args := []string{"compose", "--ansi", "never", "-p", p.Name}
 	// Los ficheros solo se pasan si existen todos: si faltan, compose se apoya en las etiquetas.
-	if filesExist(p.ConfigFiles) {
+	if FilesExist(p.ConfigFiles) {
 		for _, f := range p.ConfigFiles {
 			args = append(args, "-f", f)
 		}
@@ -141,7 +141,8 @@ func ComposeArgs(p ComposeProject, action string, tail int) ([]string, error) {
 	return args, nil
 }
 
-func filesExist(fs []string) bool {
+// FilesExist dice si todos los ficheros existen y hay al menos uno.
+func FilesExist(fs []string) bool {
 	for _, f := range fs {
 		if st, err := os.Stat(f); err != nil || !st.Mode().IsRegular() {
 			return false

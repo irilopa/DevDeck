@@ -1,8 +1,10 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -46,14 +48,14 @@ func TestStoreRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != cfg {
+	if !reflect.DeepEqual(got, cfg) {
 		t.Fatalf("got %+v, want %+v", got, cfg)
 	}
 }
 
 func TestLoadMissingReturnsDefault(t *testing.T) {
 	got, err := NewStore(filepath.Join(t.TempDir(), "nope.json")).Load()
-	if err != nil || got != Default() {
+	if err != nil || !reflect.DeepEqual(got, Default()) {
 		t.Fatalf("got %+v, err %v", got, err)
 	}
 }
@@ -67,7 +69,7 @@ func TestLoadCorruptReturnsDefaultAndError(t *testing.T) {
 	if err == nil {
 		t.Fatal("se esperaba error")
 	}
-	if got != Default() {
+	if !reflect.DeepEqual(got, Default()) {
 		t.Fatalf("debe devolver valores por defecto, got %+v", got)
 	}
 }
@@ -80,5 +82,22 @@ func TestDefaultPathHonorsXDG(t *testing.T) {
 	}
 	if want := "/tmp/xdg-test/devdeck/config.json"; p != want {
 		t.Fatalf("got %s, want %s", p, want)
+	}
+}
+
+func TestNormalizeComposeFiles(t *testing.T) {
+	c := Default()
+	c.ComposeFiles = []ComposeFile{
+		{Project: "web", File: "/srv/web/compose.yaml"},
+		{Project: "", File: "/srv/x/compose.yaml"},
+		{Project: "rel", File: "compose.yaml"},
+		{Project: "web", File: "/otra/compose.yaml"},
+	}
+	for i := range MaxComposeFiles + 5 {
+		c.ComposeFiles = append(c.ComposeFiles, ComposeFile{Project: fmt.Sprintf("p%d", i), File: "/p/compose.yaml"})
+	}
+	c.Normalize()
+	if len(c.ComposeFiles) != MaxComposeFiles || c.ComposeFiles[0].File != "/srv/web/compose.yaml" || c.ComposeFiles[1].Project != "p0" {
+		t.Fatalf("compose_files = %+v", c.ComposeFiles)
 	}
 }

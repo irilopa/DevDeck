@@ -38,6 +38,8 @@ type Platform interface {
 	OpenTerminal(argv []string) error
 	// OpenURL abre la dirección en el navegador predeterminado.
 	OpenURL(url string) error
+	// OpenFile muestra el diálogo nativo para elegir un fichero; "" si se cancela.
+	OpenFile(title, filterName, pattern string) (string, error)
 }
 
 type dockerState struct {
