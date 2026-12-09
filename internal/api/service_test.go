@@ -329,3 +329,46 @@ func TestSnapshotJSONContract(t *testing.T) {
 		}
 	}
 }
+
+func TestHiddenWindowPausesSampling(t *testing.T) {
+	mon := &fakeSampler{}
+	s, rec, _ := newTestService(t, mon)
+	b := s.Bridge()
+	b.SetActiveTab("dashboard")
+	waitFor(t, "primer snapshot", func() bool { return rec.count(EventSnapshot) >= 1 })
+
+	b.SetVisible(false)
+	s.wg.Wait() // el bucle debe terminar al ocultar la ventana
+	calls := mon.calls.Load()
+	time.Sleep(40 * time.Millisecond)
+	if mon.calls.Load() != calls {
+		t.Fatal("sigue muestreando con la ventana oculta")
+	}
+	b.Refresh()
+	s.wg.Wait()
+	if mon.calls.Load() != calls {
+		t.Fatal("F5 con la ventana oculta no debe muestrear")
+	}
+
+	b.SetVisible(true)
+	waitFor(t, "reanuda al mostrarse", func() bool { return mon.calls.Load() > calls })
+}
+
+func TestTabChangeWhileHiddenStartsOnShow(t *testing.T) {
+	mon := &fakeSampler{}
+	s, _, st := newTestService(t, mon)
+	b := s.Bridge()
+	b.SetVisible(false)
+	b.SetVisible(false) // repetido: sin efecto
+	b.SetActiveTab("dashboard")
+	s.wg.Wait()
+	if mon.calls.Load() != 0 {
+		t.Fatal("no debe muestrear mientras la ventana está oculta")
+	}
+	if st.last().LastTab != "dashboard" {
+		t.Fatal("la pestaña debe recordarse aunque la ventana esté oculta")
+	}
+	b.SetVisible(true)
+	b.SetVisible(true)
+	waitFor(t, "arranca al mostrarse", func() bool { return mon.calls.Load() >= 1 })
+}

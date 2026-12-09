@@ -65,6 +65,7 @@ type Service struct {
 	cancel     context.CancelFunc
 	ctx        context.Context // contexto del muestreo activo
 	active     string
+	hidden     bool // ventana oculta o minimizada: no se muestrea nada salvo las alertas
 	wg         sync.WaitGroup
 }
 
@@ -124,10 +125,7 @@ func (s *Service) HideOnClose() bool {
 func (s *Service) stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
-	}
+	s.cancelLocked()
 	s.active = ""
 }
 
@@ -167,23 +165,55 @@ func (b *Bridge) SetActiveTab(id string) {
 		s.mu.Unlock()
 		return
 	}
-	if s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
-	}
+	s.cancelLocked()
 	s.active = id
-	if start, ok := s.starters[id]; ok {
-		ctx, cancel := context.WithCancel(s.root)
-		s.cancel, s.ctx = cancel, ctx
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
-			start(ctx)
-		}()
+	if !s.hidden {
+		s.startLocked()
 	}
 	s.mu.Unlock()
 
 	s.save(s.cfg.Update(func(c *config.Config) { c.LastTab = id }))
+}
+
+// SetVisible pausa el muestreo de la pestaña activa mientras la ventana no se
+// ve (oculta en la bandeja o minimizada) y lo reanuda al volver. Las alertas
+// siguen funcionando porque tienen su propio bucle.
+func (b *Bridge) SetVisible(visible bool) { b.s.SetVisible(visible) }
+
+func (s *Service) SetVisible(visible bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.hidden == !visible {
+		return
+	}
+	s.hidden = !visible
+	if s.hidden {
+		s.cancelLocked()
+	} else {
+		s.startLocked()
+	}
+}
+
+func (s *Service) cancelLocked() {
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel, s.ctx = nil, nil
+	}
+}
+
+// startLocked arranca el trabajo de la pestaña activa, si lo tiene.
+func (s *Service) startLocked() {
+	start, ok := s.starters[s.active]
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithCancel(s.root)
+	s.cancel, s.ctx = cancel, ctx
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		start(ctx)
+	}()
 }
 
 // Refresh (F5) fuerza una lectura inmediata si el dashboard está activo.

@@ -5,7 +5,7 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
 
 ## Prioridad alta: uso diario
 
-- [ ] **1. Bajar el consumo en reposo**
+- [x] **1. Bajar el consumo en reposo**
   - Medido: unos 4,6 % de CPU y 244 MB (PSS) con el Dashboard visible y refresco cada 2 s. Objetivo: menos de 3 % y menos de 150 MB.
   - Hacer: perfilar con `pprof` el muestreo de `internal/sysmon` y la emisión de eventos de `internal/api`. Evitar enviar al frontend datos que no han cambiado. Reducir el top de procesos a una lectura cada 2 o 3 ciclos. Comprobar que no se repinta nada con la ventana minimizada o en la bandeja.
   - Hecho cuando: hay un script o paso de `just` que mide CPU y PSS durante 60 s y los números quedan dentro del objetivo y anotados en el README.

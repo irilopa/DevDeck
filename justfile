@@ -39,6 +39,11 @@ deb: build
     mkdir -p dist
     VERSION={{version}} nfpm package -f packaging/nfpm.yaml -p deb -t dist/
 
+# Consumo en reposo de la app compilada: `just medir`, `just medir 120` o
+# `OCULTA=1 just medir` (ventana oculta). Sin pantalla usa Xvfb.
+medir secs="60": build
+    scripts/medir-consumo.sh build/bin/devdeck {{secs}}
+
 # Linter completo (golangci-lint) además de `just lint`
 lint-full: lint
     golangci-lint run ./...

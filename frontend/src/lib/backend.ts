@@ -10,6 +10,7 @@ import type {
 interface Bound {
   GetState(): Promise<AppState>
   SetActiveTab(id: string): Promise<void>
+  SetVisible(visible: boolean): Promise<void>
   Refresh(): Promise<void>
   Terminate(pid: number): Promise<void>
   Kill(pid: number): Promise<void>
@@ -84,6 +85,8 @@ export interface Backend {
   readonly mock: boolean
   getState(): Promise<AppState>
   setActiveTab(id: string): Promise<void>
+  // La ventana se oculta o minimiza: el backend deja de muestrear hasta que vuelva.
+  setVisible(visible: boolean): Promise<void>
   refresh(): Promise<void>
   terminate(pid: number): Promise<void>
   kill(pid: number): Promise<void>
@@ -149,6 +152,7 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     mock: false,
     getState: () => b.GetState(),
     setActiveTab: (id) => b.SetActiveTab(id),
+    setVisible: (v) => b.SetVisible(v),
     refresh: () => b.Refresh(),
     terminate: (pid) => b.Terminate(pid),
     kill: (pid) => b.Kill(pid),
@@ -226,19 +230,23 @@ function mockBackend(): Backend {
   const dk = createDockerMock()
   const nk = createNetMock()
   const sv = createServicesMock(dk)
+  const run = (id: string) => {
+    if (id === 'dashboard') start()
+    else stop()
+    if (id === 'docker') dk.start()
+    else dk.stop()
+    if (id === 'network') nk.start()
+    else nk.stop()
+  }
   const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms))
   return {
     mock: true,
     getState: () => delay(m.state, 0),
     setActiveTab: async (id) => {
       m.state.lastTab = id
-      if (id === 'dashboard') start()
-      else stop()
-      if (id === 'docker') dk.start()
-      else dk.stop()
-      if (id === 'network') nk.start()
-      else nk.stop()
+      run(id)
     },
+    setVisible: async (v) => run(v ? m.state.lastTab : ''),
     refresh: async () => emit(),
     terminate: async (pid) => {
       if (pid === 1) throw new Error('pid 1: proceso protegido')

@@ -185,3 +185,37 @@ func TestSampleConcurrentRace(t *testing.T) {
 		<-done
 	}
 }
+
+func TestSampleSpacesProcessReads(t *testing.T) {
+	src := &fakeSource{cpu: 10, memTot: 1000, procs: []Process{{PID: 7, Name: "x", CPU: 3, RSS: 10}}}
+	clk := &clock{t: time.Unix(100, 0)}
+	m := newMonitor(src, clk.now)
+	ctx := context.Background()
+	m.Sample(ctx)
+	clk.t = clk.t.Add(2 * time.Second)
+	snap, _ := m.Sample(ctx)
+	if src.processCalls != 1 {
+		t.Fatalf("a los 2 s no debe releer procesos, lecturas=%d", src.processCalls)
+	}
+	if len(snap.TopCPU) != 1 || snap.TopCPU[0].PID != 7 {
+		t.Fatalf("debe conservar el top anterior: %+v", snap.TopCPU)
+	}
+	clk.t = clk.t.Add(2 * time.Second)
+	m.Sample(ctx)
+	if src.processCalls != 2 {
+		t.Fatalf("a los 4 s debe releer procesos, lecturas=%d", src.processCalls)
+	}
+}
+
+func TestProcessFailureRetriesNextSample(t *testing.T) {
+	src := &fakeSource{cpu: 10, memTot: 1000, procErr: errors.New("boom")}
+	clk := &clock{t: time.Unix(100, 0)}
+	m := newMonitor(src, clk.now)
+	m.Sample(context.Background())
+	src.procErr = nil
+	clk.t = clk.t.Add(time.Second)
+	m.Sample(context.Background())
+	if src.processCalls != 2 {
+		t.Fatalf("tras un fallo debe reintentar en la siguiente muestra, lecturas=%d", src.processCalls)
+	}
+}

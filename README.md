@@ -42,6 +42,7 @@ just test         # go test -race ./... y bun test
 just lint         # gofmt, go vet y svelte-check
 just lint-full    # además golangci-lint
 just deb          # paquete en dist/ (requiere nfpm)
+just medir        # consumo de CPU y memoria en reposo (ver scripts/medir-consumo.sh)
 just build-windows
 ```
 
@@ -87,14 +88,14 @@ La bandeja usa StatusNotifierItem. En GNOME necesita la extensión *AppIndicator
 ## Decisiones de diseño
 
 - La lógica (`internal/*`) no importa Wails: la interfaz habla con ella mediante `internal/api` con interfaces sustituibles por simuladores, y la interfaz web funciona en un navegador con datos de prueba (`just dev`, parámetros `?docker=permission`, `?net=empty`, `?tray=no`, `?os=windows`).
-- Las goroutines de muestreo solo corren mientras su pestaña está visible; la excepción son las alertas. Las listas de servicios se piden desde la interfaz cada 5 s mientras la pestaña está abierta.
+- Las goroutines de muestreo solo corren mientras su pestaña está visible y la ventana no está minimizada ni oculta; la excepción son las alertas. Los procesos se leen como mucho cada 3,5 s, y en Linux directamente de `/proc/<pid>/stat`. Las listas de servicios se piden desde la interfaz cada 5 s mientras la pestaña está abierta.
 - El historial usa búferes circulares de 120 muestras.
 - Todos los textos están centralizados en `frontend/src/lib/i18n.ts` (solo español).
 - Las decisiones de diseño visual están en `DESIGN.md`.
 
 ## Limitaciones conocidas
 
-- **Consumo en reposo:** antes de separar el muestreo de alertas, se midieron unos 4,6 % de CPU y 244 MB (PSS) con el Dashboard visible y un intervalo de 2 s. El objetivo inicial es <3 % de CPU y <150 MB.
+- **Consumo en reposo:** con el Dashboard visible y refresco cada 2 s se miden unos 3,1 % de CPU de un núcleo; casi todo es WebKit redibujando la página, el backend en Go gasta en torno a 0,3 %. Con la ventana minimizada u oculta en la bandeja se deja de muestrear y baja a menos de 0,1 % (solo quedan las alertas). La memoria (PSS) ronda los 390 MB, de los que unos 240 MB son del proceso de WebKit. Medido con `just medir` en Ubuntu 24.04 bajo Xvfb, sin aceleración gráfica; en un escritorio real con GPU la cifra de CPU puede variar. La medida anterior (4,6 % y 244 MB) se tomó en otro equipo y no se puede comparar directamente; en este mismo entorno, antes de estos cambios, eran 3,2 % con la ventana visible y 0,9 % minimizada.
 - **Posición de la ventana:** Wails no puede leerla ni fijarla en Wayland; solo se recuerda el tamaño.
 - Los umbrales de disco son uno solo para todos los puntos de montaje.
 - Las variables de entorno mostradas son las del proceso DevDeck, que pueden diferir de las de tu terminal.

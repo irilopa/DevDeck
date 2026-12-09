@@ -77,6 +77,10 @@
       toast(`${a.title}. ${a.body}`, 12000, a.critical ? 'critical' : 'warning')
       if (tab === 'alerts') void refreshAlerts()
     })
+    // WebKit marca la página como oculta al minimizar o mandar la ventana a la
+    // bandeja; mientras tanto no tiene sentido muestrear ni redibujar.
+    const onvisibility = () => void backend.setVisible(!document.hidden)
+    document.addEventListener('visibilitychange', onvisibility)
     void backend.getState().then((st) => {
       applyTheme(st.theme)
       tab = (st.lastTab as TabId) || 'dashboard'
@@ -89,6 +93,7 @@
       off3()
       off4()
       off5()
+      document.removeEventListener('visibilitychange', onvisibility)
     }
   })
 </script>

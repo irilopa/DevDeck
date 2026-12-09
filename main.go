@@ -133,6 +133,7 @@ func run() error {
 			// Con bandeja y «minimizar a la bandeja», cerrar la ventana solo la oculta.
 			if !quitting.Load() && svc.HideOnClose() {
 				runtime.WindowHide(ctx)
+				svc.SetVisible(false)
 				return true
 			}
 			svc.Shutdown()
@@ -154,7 +155,7 @@ func startTray(ctx context.Context, svc *api.Service, quitting *atomic.Bool, log
 		return
 	}
 	t := &tray.Tray{}
-	show := func() { runtime.WindowShow(ctx); runtime.WindowUnminimise(ctx) }
+	show := func() { runtime.WindowShow(ctx); runtime.WindowUnminimise(ctx); svc.SetVisible(true) }
 	err := t.Start(trayIcon, "DevDeck", tray.Handlers{
 		Show:   show,
 		Toggle: show, // un clic en el icono siempre trae la ventana al frente

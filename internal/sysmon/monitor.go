@@ -16,6 +16,10 @@ const (
 	// vez: los contadores de CPU son deltas desde la última lectura y una
 	// segunda lectura inmediata daría porcentajes sin sentido.
 	minGap = 500 * time.Millisecond
+	// procGap espacia la lectura de procesos, la más cara de la muestra (recorre
+	// todo /proc) y la que más redibuja la interfaz. Con el intervalo por
+	// defecto de 2 s se actualizan cada dos muestras, como el «top» de 3 s.
+	procGap = 3500 * time.Millisecond
 )
 
 type History struct {
@@ -43,6 +47,7 @@ type Monitor struct {
 	metrics    AlertMetrics
 	metricsAt  time.Time
 	metricsErr error
+	procsAt    time.Time
 	cpuH       *Ring[float64]
 	memH       *Ring[float64]
 	swapH      *Ring[float64]
@@ -157,9 +162,15 @@ func (m *Monitor) Sample(ctx context.Context) (Snapshot, error) {
 	if note("uptime", err) {
 		snap.Uptime = up
 	}
-	procs, err := m.src.Processes(ctx)
-	if note("procesos", err) {
-		snap.TopCPU, snap.TopMem = rank(procs, snap.Mem.Total, TopN)
+	if m.procsAt.IsZero() || snap.At.Sub(m.procsAt) >= procGap {
+		procs, err := m.src.Processes(ctx)
+		if note("procesos", err) {
+			snap.TopCPU, snap.TopMem = rank(procs, snap.Mem.Total, TopN)
+			m.procsAt = snap.At
+		}
+	} else {
+		snap.TopCPU, snap.TopMem = m.last.TopCPU, m.last.TopMem
+		ok++
 	}
 
 	if ok == 0 {
