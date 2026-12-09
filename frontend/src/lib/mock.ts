@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import type {
-  AlertEvent, AlertRecord, ContainerDiagnosis, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion,
+  AlertEvent, AlertRecord, ContainerDiagnosis, EnvList, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion,
   DnsResult, DnsType, ListenPort, NetConn, NetIface, NetSnapshot, NetSockets, PingResult, PortCheck,
   AppState, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork, DockerStatus, DockerVolume,
   LogBatch, LogEnd, LogLine, NetworkDetail, Proc, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
@@ -433,6 +433,13 @@ export function createNetMock() {
 // Simulador de Servicios, Entorno y Ajustes.
 type LogSink = { emitLog: (stream: string, lines: LogLine[]) => void; trackLog: (id: string, t: ReturnType<typeof setInterval>) => void }
 
+const mockEnv = (): EnvVar[] => [
+  { name: 'EDITOR', value: 'code --wait', secret: false }, { name: 'GITHUB_TOKEN', value: 'ghp_exampleexampleexample1234', secret: true },
+  { name: 'HOME', value: '/home/usuario', secret: false }, { name: 'LANG', value: 'es_ES.UTF-8', secret: false },
+  { name: 'PATH', value: '/home/usuario/.bun/bin:/home/usuario/go/bin:/usr/local/bin:/usr/bin:/bin', secret: false },
+  { name: 'SSH_AUTH_SOCK', value: '/run/user/1000/keyring/ssh', secret: true }, { name: 'SHELL', value: '/bin/bash', secret: false },
+]
+
 export function createServicesMock(sink: LogSink) {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const mk = (name: string, description: string, active: string, sub: string, enabled: string): ServiceUnit => ({ name, description, load: 'loaded', active, sub, enabled })
@@ -481,12 +488,12 @@ export function createServicesMock(sink: LogSink) {
       sink.trackLog(id, setInterval(() => emit(1), 1200))
       return id
     },
-    env: (): EnvVar[] => [
-      { name: 'EDITOR', value: 'code --wait', secret: false }, { name: 'GITHUB_TOKEN', value: 'ghp_exampleexampleexample1234', secret: true },
-      { name: 'HOME', value: '/home/usuario', secret: false }, { name: 'LANG', value: 'es_ES.UTF-8', secret: false },
-      { name: 'PATH', value: '/home/usuario/.bun/bin:/home/usuario/go/bin:/usr/local/bin:/usr/bin:/bin', secret: false },
-      { name: 'SSH_AUTH_SOCK', value: '/run/user/1000/keyring/ssh', secret: true }, { name: 'SHELL', value: '/bin/bash', secret: false },
-    ],
+    env: (): EnvList => {
+      const mode = new URLSearchParams(location.search).get('env')
+      const vars = mockEnv()
+      if (mode === 'process') return { source: 'process', reason: 'zsh tardó más de 4s en arrancar', vars }
+      return { source: 'shell', shell: '/usr/bin/zsh', vars }
+    },
     tools: (): ToolVersion[] => [
       { name: 'Git', version: 'git version 2.50.1', path: '/usr/bin/git', found: true }, { name: 'Go', version: 'go version go1.27.4 linux/amd64', path: '/home/usuario/sdk/go/bin/go', found: true },
       { name: 'Node.js', version: '', path: '', found: false }, { name: 'Bun', version: '1.4.5', path: '/home/usuario/.bun/bin/bun', found: true },

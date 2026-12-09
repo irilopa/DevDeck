@@ -5,10 +5,11 @@
   import { backend } from '../lib/session'
   import { maskValue } from '../lib/svcutil'
   import { toast } from '../lib/toast.svelte'
-  import type { EnvVar, ToolVersion } from '../lib/types'
+  import type { EnvList, EnvVar, ToolVersion } from '../lib/types'
   import Icon from './Icon.svelte'
 
-  let env = $state.raw<EnvVar[] | null>(null)
+  let list = $state.raw<EnvList | null>(null)
+  const env = $derived(list?.vars ?? null)
   let tools = $state.raw<ToolVersion[] | null>(null)
   let error = $state('')
   let envError = $state('')
@@ -22,7 +23,7 @@
     try { tools = await backend.toolVersions() } catch (e) { error = errText(e); tools = [] }
   }
   onMount(() => {
-    backend.listEnv().then((r) => (env = r), (e) => (envError = errText(e)))
+    backend.listEnv().then((r) => (list = r), (e) => (envError = errText(e)))
     void loadTools()
   })
 
@@ -35,7 +36,9 @@
 </script>
 
 {#if error}<p class="rerr" role="alert">{t('svc.failed', error)}</p>{/if}
-<p class="caption note">{t('env.note')}</p>
+<p class="caption note" class:warn={list?.reason}>
+  {#if !list}&nbsp;{:else if list.source === 'shell'}{t('env.note.shell', list.shell ?? '')}{:else if list.reason}{t('env.note.fallback', list.reason)}{:else}{t('env.note.process')}{/if}
+</p>
 
 <div class="cols">
   <section aria-labelledby="env-tools">
@@ -91,6 +94,7 @@
 
 <style>
   .note { margin-block-end: 12px; }
+  .note.warn { color: var(--warn); }
   .cols { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
   @media (min-width: 1000px) { .cols { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; } }
   .sh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; min-block-size: 40px; }

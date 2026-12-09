@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/ivan/devdeck/internal/devenv"
@@ -23,7 +24,19 @@ type svcState struct {
 	probe   devenv.Probe
 	environ func() []string
 	streams *streamSet
+
+	// Entorno de la shell de inicio de sesión (nil si no se usa, p. ej. en
+	// Windows). Se guarda un minuto: arrancar la shell cuesta ~0,5 s.
+	loginEnv func(ctx context.Context) ([]string, string, error)
+	probeEnv func(env []string) devenv.Probe
+	envMu    sync.Mutex
+	envAt    time.Time
+	envVars  []string
+	envShell string
+	envErr   error
 }
+
+const loginEnvTTL = time.Minute
 
 func (s *Service) svcInit() *svcState {
 	if s.svc == nil {
@@ -35,6 +48,31 @@ func (s *Service) svcInit() *svcState {
 // EnableDevEnv habilita la vista de entorno y versiones de herramientas (todas las plataformas).
 func (s *Service) EnableDevEnv(probe devenv.Probe) { s.svcInit().probe = probe }
 
+// EnableLoginShell hace que la vista de entorno muestre las variables de la
+// shell de inicio de sesión (como en una terminal nueva) y busque las
+// herramientas con su PATH. Si la shell falla, se vuelve al entorno de DevDeck.
+func (s *Service) EnableLoginShell(read func(ctx context.Context) ([]string, string, error), probe func(env []string) devenv.Probe) {
+	sv := s.svcInit()
+	sv.loginEnv, sv.probeEnv = read, probe
+}
+
+// sessionEnv devuelve el entorno de la shell, o el error que impidió leerlo.
+func (sv *svcState) sessionEnv(ctx context.Context) ([]string, string, error) {
+	if sv.loginEnv == nil {
+		return nil, "", errNoLoginShell
+	}
+	sv.envMu.Lock()
+	defer sv.envMu.Unlock()
+	if !sv.envAt.IsZero() && time.Since(sv.envAt) < loginEnvTTL {
+		return sv.envVars, sv.envShell, sv.envErr
+	}
+	sv.envVars, sv.envShell, sv.envErr = sv.loginEnv(ctx)
+	sv.envAt = time.Now()
+	return sv.envVars, sv.envShell, sv.envErr
+}
+
+var errNoLoginShell = errors.New("sin shell de inicio de sesión")
+
 // EnableServices habilita la gestión de servicios de systemd (solo Linux).
 func (s *Service) EnableServices(m ServiceManager) { s.svcInit().mgr = m }
 
@@ -45,6 +83,14 @@ type UnitDTO struct {
 	Active      string `json:"active"`
 	Sub         string `json:"sub"`
 	Enabled     string `json:"enabled"`
+}
+
+// EnvDTO lleva las variables y de dónde salen.
+type EnvDTO struct {
+	Source string      `json:"source"` // "shell": como en una terminal nueva; "process": las de DevDeck
+	Shell  string      `json:"shell,omitempty"`
+	Reason string      `json:"reason,omitempty"` // por qué no se pudo usar la shell
+	Vars   []EnvVarDTO `json:"vars"`
 }
 
 type EnvVarDTO struct {
@@ -129,17 +175,29 @@ func (u unitLogs) Next() (dockerx.LogLine, error) {
 }
 func (u unitLogs) Close() error { return u.r.Close() }
 
-func (b *Bridge) ListEnv() ([]EnvVarDTO, error) {
+func (b *Bridge) ListEnv() (EnvDTO, error) {
 	sv, err := b.devenv()
 	if err != nil {
-		return nil, err
+		return EnvDTO{}, err
 	}
-	vars := devenv.Env(sv.environ())
-	out := make([]EnvVarDTO, 0, len(vars))
+	dto := EnvDTO{Source: "process"}
+	environ, shell, err := sv.sessionEnv(b.s.rootCtx())
+	switch {
+	case err == nil:
+		dto.Source, dto.Shell = "shell", shell
+	case !errors.Is(err, errNoLoginShell):
+		dto.Reason = err.Error()
+		b.s.log.Warn("entorno de la shell", "err", err)
+		fallthrough
+	default:
+		environ = sv.environ()
+	}
+	vars := devenv.Env(environ)
+	dto.Vars = make([]EnvVarDTO, 0, len(vars))
 	for _, v := range vars {
-		out = append(out, EnvVarDTO{Name: v.Name, Value: v.Value, Secret: v.Secret})
+		dto.Vars = append(dto.Vars, EnvVarDTO{Name: v.Name, Value: v.Value, Secret: v.Secret})
 	}
-	return out, nil
+	return dto, nil
 }
 
 func (b *Bridge) ToolVersions() ([]ToolDTO, error) {
@@ -147,7 +205,11 @@ func (b *Bridge) ToolVersions() ([]ToolDTO, error) {
 	if err != nil {
 		return nil, err
 	}
-	vs := devenv.Versions(b.s.rootCtx(), sv.probe)
+	probe := sv.probe
+	if env, _, err := sv.sessionEnv(b.s.rootCtx()); err == nil && sv.probeEnv != nil {
+		probe = sv.probeEnv(env) // el PATH de la terminal encuentra nvm, ~/.local/bin…
+	}
+	vs := devenv.Versions(b.s.rootCtx(), probe)
 	out := make([]ToolDTO, 0, len(vs))
 	for _, v := range vs {
 		out = append(out, ToolDTO{Name: v.Name, Version: v.Version, Path: v.Path, Found: v.Found})

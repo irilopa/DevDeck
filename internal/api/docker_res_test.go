@@ -429,7 +429,7 @@ func TestResourceJSONContract(t *testing.T) {
 	check("prunable", PrunableDTO{}, "id", "label", "size")
 	check("result", PruneResultDTO{}, "removed", "freed", "failed")
 	check("fail", PruneFailDTO{}, "label", "error")
-	check("compose", ComposeDTO{}, "name", "workingDir", "files", "services", "running", "total", "busy")
+	check("compose", ComposeDTO{}, "name", "workingDir", "files", "services", "running", "total", "busy", "saved")
 	check("composeEvent", ComposeEventDTO{}, "project", "action", "state")
 }
 

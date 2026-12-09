@@ -93,6 +93,9 @@ func run() error {
 
 	svc.SetConfigPath(path)
 	svc.EnableDevEnv(devenv.RealProbe())
+	if runtime2.GOOS != "windows" {
+		svc.EnableLoginShell(devenv.LoginEnv, devenv.ProbeEnv)
+	}
 	if runtime2.GOOS == "linux" {
 		svc.EnableServices(systemd.NewManager())
 	}

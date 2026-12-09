@@ -21,7 +21,7 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
   - Hacer: botón «Abrir proyecto…» que elige un `compose.yaml` o `docker-compose.yml`, lo guarda en la configuración (lista de proyectos recientes) y permite `up -d`, `down`, `pull` y ver los logs aunque no haya contenedores.
   - Hecho cuando: se puede levantar un proyecto desde cero sin terminal y sigue en la lista al reiniciar la app.
 
-- [ ] **4. Variables de entorno de la sesión real**
+- [x] **4. Variables de entorno de la sesión real**
   - Ahora se muestran las de `os.Environ()` del proceso DevDeck (`internal/api/services.go`, `internal/devenv`), que difieren de las de la terminal cuando se abre desde el menú.
   - Hacer: leer el entorno de una shell de login (`$SHELL -lic env`, con tiempo límite y sin pasar por texto concatenado) o, como mínimo, indicar claramente en la interfaz de dónde salen las variables.
   - Hecho cuando: `PATH` y las variables de `~/.bashrc` o `~/.zshrc` aparecen igual que en la terminal, o la pantalla avisa de la diferencia.

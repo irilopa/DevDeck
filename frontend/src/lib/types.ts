@@ -115,6 +115,8 @@ export type Scope = 'system' | 'user'
 export interface ServiceUnit { name: string; description: string; load: string; active: string; sub: string; enabled: string }
 export type ServiceActionName = 'start' | 'stop' | 'restart' | 'enable' | 'disable'
 export interface EnvVar { name: string; value: string; secret: boolean }
+/** source: 'shell' = como en una terminal nueva; 'process' = las del propio DevDeck. */
+export interface EnvList { source: 'shell' | 'process'; shell?: string; reason?: string; vars: EnvVar[] }
 export interface ToolVersion { name: string; version: string; path: string; found: boolean }
 export interface Settings {
   theme: ThemeSetting; refreshSeconds: number; cpu: number; ram: number; disk: number

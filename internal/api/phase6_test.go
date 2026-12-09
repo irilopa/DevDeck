@@ -166,9 +166,10 @@ func TestServiceLogsLimitAndShutdownStopsThem(t *testing.T) {
 
 func TestEnvAndToolsMasking(t *testing.T) {
 	s, _, _ := newSvcService(t)
-	env, err := s.Bridge().ListEnv()
-	if err != nil || len(env) != 3 {
-		t.Fatalf("%+v %v", env, err)
+	dto, err := s.Bridge().ListEnv()
+	env := dto.Vars
+	if err != nil || len(env) != 3 || dto.Source != "process" || dto.Reason != "" {
+		t.Fatalf("%+v %v", dto, err)
 	}
 	names := []string{}
 	for _, e := range env {
@@ -439,9 +440,53 @@ func TestSettingsAndServicesJSONContract(t *testing.T) {
 	check("settings", SettingsDTO{}, "theme", "refreshSeconds", "cpu", "ram", "disk", "minimizeToTray", "notifications", "publicIpEnabled", "trayAvailable", "configPath")
 	check("unit", UnitDTO{}, "name", "description", "load", "active", "sub", "enabled")
 	check("env", EnvVarDTO{}, "name", "value", "secret")
+	check("env list", EnvDTO{Shell: "/bin/zsh", Reason: "x"}, "source", "shell", "reason", "vars")
 	check("tool", ToolDTO{}, "name", "version", "path", "found")
 	check("alert", AlertDTO{}, "key", "label", "value", "threshold", "title", "body", "critical")
 	check("alert history", AlertRecordDTO{}, "key", "label", "value", "threshold", "at", "critical")
 }
 
 func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func TestEnvFromLoginShell(t *testing.T) {
+	s, _, _ := newSvcService(t)
+	calls := 0
+	var probedWith []string
+	s.EnableLoginShell(func(context.Context) ([]string, string, error) {
+		calls++
+		return []string{"PATH=/home/u/.nvm/bin:/usr/bin", "NVM_DIR=/home/u/.nvm"}, "/bin/zsh", nil
+	}, func(env []string) devenv.Probe {
+		probedWith = env
+		return devenv.Probe{
+			LookPath: func(bin string) (string, error) { return "/home/u/.nvm/bin/" + bin, nil },
+			Run:      func(context.Context, string, ...string) (string, error) { return "v22.1.0", nil },
+		}
+	})
+	b := s.Bridge()
+	dto, err := b.ListEnv()
+	if err != nil || dto.Source != "shell" || dto.Shell != "/bin/zsh" || len(dto.Vars) != 2 || dto.Vars[0].Name != "NVM_DIR" {
+		t.Fatalf("%+v %v", dto, err)
+	}
+	tools, err := b.ToolVersions()
+	if err != nil || !tools[0].Found || !strings.HasPrefix(tools[0].Path, "/home/u/.nvm/bin/") || len(probedWith) != 2 {
+		t.Fatalf("las herramientas deben buscarse con el PATH de la shell: %+v %v", tools, err)
+	}
+	if calls != 1 {
+		t.Fatalf("la shell se arranca una vez y se reutiliza, llamadas=%d", calls)
+	}
+}
+
+func TestEnvFallsBackWhenShellFails(t *testing.T) {
+	s, _, _ := newSvcService(t)
+	s.EnableLoginShell(func(context.Context) ([]string, string, error) {
+		return nil, "", errors.New("zsh tardó más de 4s en arrancar")
+	}, func([]string) devenv.Probe { t.Fatal("no debe usarse sin entorno de shell"); return devenv.Probe{} })
+	b := s.Bridge()
+	dto, err := b.ListEnv()
+	if err != nil || dto.Source != "process" || !strings.Contains(dto.Reason, "tardó") || len(dto.Vars) != 3 {
+		t.Fatalf("%+v %v", dto, err)
+	}
+	if _, err := b.ToolVersions(); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -2,7 +2,7 @@ import { portHref } from './dockerutil'
 import { createDockerMock, createMock, createNetMock, createServicesMock } from './mock'
 import type {
   AppState, ComposeActionName, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork,
-  AlertEvent, AlertRecord, ContainerDiagnosis, DnsResult, DnsType, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+  AlertEvent, AlertRecord, ContainerDiagnosis, DnsResult, DnsType, EnvList, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
 } from './types'
 
 // Contrato con el backend Go (internal/api.Bridge). Wails inyecta
@@ -50,7 +50,7 @@ interface Bound {
   ListServices(scope: string): Promise<ServiceUnit[]>
   ServiceAction(scope: string, unit: string, action: string): Promise<void>
   StartServiceLogs(scope: string, unit: string, tail: number): Promise<string>
-  ListEnv(): Promise<EnvVar[]>
+  ListEnv(): Promise<EnvList>
   ToolVersions(): Promise<ToolVersion[]>
   GetSettings(): Promise<Settings>
   SaveSettings(s: Settings): Promise<Settings>
@@ -135,7 +135,7 @@ export interface Backend {
   listServices(scope: Scope): Promise<ServiceUnit[]>
   serviceAction(scope: Scope, unit: string, action: ServiceActionName): Promise<void>
   startServiceLogs(scope: Scope, unit: string, tail: number): Promise<string>
-  listEnv(): Promise<EnvVar[]>
+  listEnv(): Promise<EnvList>
   toolVersions(): Promise<ToolVersion[]>
   getSettings(): Promise<Settings>
   saveSettings(s: Settings): Promise<Settings>
