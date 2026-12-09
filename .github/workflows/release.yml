@@ -11,8 +11,8 @@ jobs:
   deb:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with: { go-version-file: go.mod, cache: true }
       - uses: oven-sh/setup-bun@v2
       - run: sudo apt-get update && sudo apt-get install -y gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
@@ -24,27 +24,27 @@ jobs:
         run: |
           mkdir dist
           VERSION="${GITHUB_REF_NAME#v}" nfpm package -f packaging/nfpm.yaml -p deb -t dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: deb, path: dist/*.deb }
 
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with: { go-version-file: go.mod, cache: true }
       - uses: oven-sh/setup-bun@v2
       - run: choco install nsis -y
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
       - run: wails build -platform windows/amd64 -skipbindings -nsis
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: windows, path: build/bin/* }
 
   publish:
     needs: [deb, windows]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { path: out }
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with: { files: "out/**/*", generate_release_notes: true }
