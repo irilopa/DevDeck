@@ -33,6 +33,16 @@
   function containerLogs(c: Container) {
     logs = { title: t('logs.title', c.name), subtitle: `${c.image} · ${c.shortId}`, name: c.name, open: (tail) => backend.startLogs(c.id, tail) }
   }
+  // La paleta de comandos pide abrir los registros de un contenedor concreto.
+  $effect(() => {
+    const id = docker.openLogs
+    if (!id) return
+    docker.openLogs = null
+    void backend.listContainers().then((list) => {
+      const c = list.find((x) => x.id === id)
+      if (c) containerLogs(c)
+    })
+  })
   function projectLogs(p: ComposeProject) {
     logs = { title: t('logs.title', p.name), subtitle: t('cmp.logs.title', p.services.join(' · ')), name: p.name, open: (tail) => backend.startComposeLogs(p.name, tail) }
   }

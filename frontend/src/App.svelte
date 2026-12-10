@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import Alerts from './components/Alerts.svelte'
+  import CommandPalette from './components/CommandPalette.svelte'
   import ConfirmHost from './components/ConfirmHost.svelte'
   import Dashboard from './components/Dashboard.svelte'
   import Docker from './components/Docker.svelte'
@@ -24,6 +25,8 @@
   let alertError = $state(false)
   let alertRequest = 0
   let main: HTMLElement
+  let palette = $state(false)
+  let servicesEnabled = $state(false)
 
   async function select(id: TabId) {
     if (id === tab) return
@@ -50,12 +53,19 @@
     }
   }
 
+  function refreshTab() {
+    if (tab === 'services') window.dispatchEvent(new Event('devdeck:refresh'))
+    else if (tab === 'alerts') void refreshAlerts()
+    else void (tab === 'docker' ? backend.dockerRefresh() : tab === 'network' ? backend.networkRefresh() : backend.refresh())
+  }
+
   function onkey(e: KeyboardEvent) {
     if (e.key === 'F5') {
       e.preventDefault() // sin esto el webview recargaría toda la página
-      if (tab === 'services') window.dispatchEvent(new Event('devdeck:refresh'))
-      else if (tab === 'alerts') void refreshAlerts()
-      else void (tab === 'docker' ? backend.dockerRefresh() : tab === 'network' ? backend.networkRefresh() : backend.refresh())
+      refreshTab()
+    } else if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      palette = true
     } else if (e.ctrlKey && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       window.dispatchEvent(new Event('devdeck:find')) // lo atiende la pestaña que tenga búsqueda
@@ -83,6 +93,7 @@
     document.addEventListener('visibilitychange', onvisibility)
     void backend.getState().then((st) => {
       applyTheme(st.theme)
+      servicesEnabled = st.servicesEnabled
       tab = (st.lastTab as TabId) || 'dashboard'
       void backend.setActiveTab(tab)
       if (tab === 'alerts') void refreshAlerts()
@@ -121,6 +132,7 @@
     </div>
   </main>
 </div>
+<CommandPalette bind:open={palette} {servicesEnabled} goto={(id) => void select(id)} refresh={refreshTab} />
 <ConfirmHost />
 <Toasts />
 

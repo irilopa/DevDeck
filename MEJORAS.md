@@ -40,7 +40,7 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
   - Hacer: en `PortsPane.svelte`, acción «Terminar proceso» que reutiliza el flujo SIGTERM → SIGKILL con confirmación del Dashboard. Si el puerto es de un contenedor, ofrecer parar el contenedor.
   - La parte del proceso ya existía («Liberar puerto»). Añadido: si el puerto lo publica un contenedor, se muestra el contenedor y se ofrece detenerlo.
 
-- [ ] **8. Paleta de comandos (Ctrl+K)**
+- [x] **8. Paleta de comandos (Ctrl+K)**
   - Hacer: buscador global de contenedores, servicios, puertos y pestañas con acciones rápidas (reiniciar, ver logs, abrir puerto).
 
 - [ ] **9. Logs más útiles**

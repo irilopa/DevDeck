@@ -13,7 +13,7 @@ Panel de escritorio para gestionar **Docker** y **monitorizar el sistema** (CPU,
 | **Alertas** | Historial local de los últimos 100 avisos de CPU, memoria y disco, con hora, valor y umbral. |
 | **Ajustes** | Tema, intervalo de actualización, umbrales de alerta (también uno propio por punto de montaje), bandeja del sistema, IP pública. |
 
-Atajos: **Ctrl+F** busca en la pestaña actual, **F5** actualiza, **Ctrl+Q** sale.
+Atajos: **Ctrl+K** abre la paleta de comandos (ir a una sección, ver registros o reiniciar un contenedor, reiniciar un servicio…), **Ctrl+F** busca en la pestaña actual, **F5** actualiza, **Ctrl+Q** sale.
 
 ## Instalación
 

@@ -19,7 +19,9 @@ export const docker = $state<{
   compose: Record<string, ComposeEvent>
   /** Nombres de los contenedores favoritos (se muestran arriba). */
   favorites: string[]
-}>({ status: null, containers: null, stats: {}, sub: 'containers', rev: 0, pulls: {}, compose: {}, favorites: [] })
+  /** Contenedor cuyos registros hay que abrir al llegar a la pestaña (lo pide la paleta). */
+  openLogs: string | null
+}>({ status: null, containers: null, stats: {}, sub: 'containers', rev: 0, pulls: {}, compose: {}, favorites: [], openLogs: null })
 
 /** Marca o desmarca un favorito. Se aplica al momento y se corrige con la respuesta del backend. */
 export async function toggleFavorite(b: Backend, name: string) {
