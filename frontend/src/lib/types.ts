@@ -88,6 +88,8 @@ export interface PullProgress { ref: string; status: string; percent: number; do
 
 export type PruneKind = 'images' | 'volumes' | 'networks'
 export interface Prunable { id: string; label: string; size: number }
+export interface DiskItem { total: number; active: number; size: number; reclaimable: number }
+export interface DockerDiskUsage { images: DiskItem; containers: DiskItem; volumes: DiskItem; buildCache: DiskItem }
 export interface PrunePreview { kind: PruneKind; items: Prunable[]; bytes: number; exact: boolean }
 export interface PruneResult { removed: number; freed: number; failed: { label: string; error: string }[] }
 

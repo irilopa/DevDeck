@@ -59,6 +59,12 @@ func (f *fakeFull) InspectNetwork(_ context.Context, id string) (dockerx.Network
 	return dockerx.NetworkDetail{Network: dockerx.Network{ID: id, Name: "app_default"},
 		Endpoints: []dockerx.NetworkEndpoint{{Name: "web-1", IPv4: "172.18.0.2/16"}}}, nil
 }
+func (f *fakeFull) DiskUsage(context.Context) (dockerx.DiskUsage, error) {
+	return dockerx.DiskUsage{
+		Images:     dockerx.DiskItem{Total: 5, Active: 2, Size: 900, Reclaimable: 300},
+		BuildCache: dockerx.DiskItem{Total: 1, Size: 50, Reclaimable: 50},
+	}, nil
+}
 func (f *fakeFull) PullImage(ctx context.Context, ref string, on func(dockerx.PullEvent)) error {
 	return f.pullFn(ctx, ref, on)
 }
@@ -431,6 +437,24 @@ func TestResourceJSONContract(t *testing.T) {
 	check("fail", PruneFailDTO{}, "label", "error")
 	check("compose", ComposeDTO{}, "name", "workingDir", "files", "services", "running", "total", "busy", "saved")
 	check("composeEvent", ComposeEventDTO{}, "project", "action", "state")
+	check("disk", DiskUsageDTO{}, "images", "containers", "volumes", "buildCache")
+	check("diskItem", DiskItemDTO{}, "total", "active", "size", "reclaimable")
+}
+
+func TestDockerDiskUsage(t *testing.T) {
+	s, _, _, _ := newFullService(t)
+	got, err := s.Bridge().DockerDiskUsage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Images != (DiskItemDTO{Total: 5, Active: 2, Size: 900, Reclaimable: 300}) || got.BuildCache.Reclaimable != 50 {
+		t.Fatalf("got %+v", got)
+	}
+
+	s2, _, _, _ := newDockerService(t) // fakeDocker no sabe medir el disco
+	if _, err := s2.Bridge().DockerDiskUsage(); err == nil {
+		t.Fatal("debe informar de que no hay soporte")
+	}
 }
 
 func TestOpenComposeFileWithoutContainers(t *testing.T) {

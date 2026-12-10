@@ -205,6 +205,14 @@ func TestIntegrationResourcesReadOnly(t *testing.T) {
 		t.Logf("compose %s: %d/%d en marcha, dir=%s ficheros=%v servicios=%v", p.Name, p.Running, p.Total, p.WorkingDir, p.ConfigFiles, p.Services)
 	}
 	t.Logf("limpiables: imágenes=%d volúmenes=%d redes=%d", len(UnusedImages(imgs)), len(UnusedVolumes(vols)), len(UnusedNetworks(nets)))
+	du, err := sdk.DiskUsage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if du.Images.Total != len(imgs) || du.Volumes.Total != len(vols) || du.Containers.Total != len(cs) {
+		t.Fatalf("system df no cuadra con los listados: %+v", du)
+	}
+	t.Logf("disco: %+v", du)
 	for _, n := range nets {
 		if n.Name == "bridge" {
 			d, err := sdk.InspectNetwork(ctx, n.ID)

@@ -3,7 +3,7 @@ import type {
   AlertEvent, AlertRecord, ContainerDiagnosis, EnvList, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion,
   DnsResult, DnsType, ListenPort, NetConn, NetIface, NetSnapshot, NetSockets, PingResult, PortCheck,
   AppState, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork, DockerStatus, DockerVolume,
-  LogBatch, LogEnd, LogLine, NetworkDetail, Proc, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+  LogBatch, LogEnd, LogLine, NetworkDetail, Proc, PruneKind, PrunePreview, DockerDiskUsage, PruneResult, PullProgress, Snapshot,
 } from './types'
 
 // Simulador para `bun run dev` en un navegador normal, sin Wails ni Go.
@@ -268,6 +268,17 @@ export function createDockerMock() {
       if (!item) throw new Error('resource is in use')
       drop(kind, id)
       emit('changed', undefined)
+    },
+    diskUsage(): DockerDiskUsage {
+      const sum = (l: number[]) => l.reduce((n, x) => n + Math.max(x, 0), 0)
+      const imgSize = sum(imgs.map((i) => i.size))
+      const ctrs = list.map((c, i) => ({ running: c.state === 'running', rw: (i + 1) * 3.2 * 2 ** 20 }))
+      return {
+        images: { total: imgs.length, active: imgs.filter((i) => i.inUse > 0).length, size: imgSize, reclaimable: sum(imgs.filter((i) => !i.inUse).map((i) => i.size)) },
+        containers: { total: ctrs.length, active: ctrs.filter((c) => c.running).length, size: sum(ctrs.map((c) => c.rw)), reclaimable: sum(ctrs.filter((c) => !c.running).map((c) => c.rw)) },
+        volumes: { total: vols.length, active: vols.filter((v) => v.inUse > 0).length, size: sum(vols.map((v) => v.size)), reclaimable: sum(vols.filter((v) => v.inUse === 0).map((v) => v.size)) },
+        buildCache: mode === 'empty' ? { total: 0, active: 0, size: 0, reclaimable: 0 } : { total: 42, active: 0, size: 1.7 * 2 ** 30, reclaimable: 1.7 * 2 ** 30 },
+      }
     },
     prunePreview(kind: PruneKind): PrunePreview {
       const items = unused(kind)

@@ -47,8 +47,9 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
   - Hacer: filtro por nivel o texto con resaltado, pausar el seguimiento al desplazarse hacia arriba, copiar la selección y exportar a fichero.
   - Hecho: la búsqueda con resaltado, la pausa al subir y guardar ya existían; se añade filtro «Avisos y errores» / «Solo errores» (las trazas de pila heredan el nivel), «Copiar» copia la selección si la hay y un botón avisa de las líneas nuevas mientras el seguimiento está en pausa.
 
-- [ ] **10. Uso de disco de Docker**
+- [x] **10. Uso de disco de Docker**
   - Hacer: resumen tipo `docker system df` (imágenes, contenedores, volúmenes y caché de compilación) con lo que se puede recuperar, enlazado al prune que ya existe.
+  - Hecho: bloque «Espacio en disco» en la pestaña Docker (total, recuperable y detalle por tipo), con «Limpiar…» para imágenes y volúmenes. Nota: «Recuperable» cuenta todas las imágenes sin uso, como Docker, pero la limpieza de imágenes solo borra las huérfanas; el diálogo muestra la cifra exacta. La caché de compilación y los contenedores parados no tienen botón propio todavía.
 
 ## Prioridad baja: alcance y calidad
 

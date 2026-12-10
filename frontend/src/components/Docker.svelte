@@ -7,6 +7,7 @@
   import ComposePane from './ComposePane.svelte'
   import ContainerDiagnosis from './ContainerDiagnosis.svelte'
   import ContainersPane from './ContainersPane.svelte'
+  import DockerDisk from './DockerDisk.svelte'
   import DockerUnavailable from './DockerUnavailable.svelte'
   import ImagesPane from './ImagesPane.svelte'
   import LogsView from './LogsView.svelte'
@@ -88,6 +89,7 @@
   {:else if !ok}
     <DockerUnavailable status={docker.status} />
   {:else}
+    <DockerDisk />
     <div class="subtabs" role="tablist" aria-label={t('sub.label')} tabindex="-1" {onkeydown}>
       {#each subs as s (s.id)}
         <button type="button" role="tab" id="sub-{s.id}" aria-selected={docker.sub === s.id} aria-controls="subpanel" tabindex={docker.sub === s.id ? 0 : -1} onclick={() => (docker.sub = s.id)}>{t(s.label)}</button>

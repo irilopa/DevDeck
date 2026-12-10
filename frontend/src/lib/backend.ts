@@ -2,7 +2,7 @@ import { portHref } from './dockerutil'
 import { createDockerMock, createMock, createNetMock, createServicesMock } from './mock'
 import type {
   AppState, ComposeActionName, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork,
-  AlertEvent, AlertRecord, ContainerDiagnosis, DnsResult, DnsType, EnvList, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+  AlertEvent, AlertRecord, ContainerDiagnosis, DnsResult, DnsType, EnvList, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, DockerDiskUsage, PruneResult, PullProgress, Snapshot,
 } from './types'
 
 // Contrato con el backend Go (internal/api.Bridge). Wails inyecta
@@ -38,6 +38,7 @@ interface Bound {
   PullImage(ref: string): Promise<void>
   CancelPull(ref: string): Promise<void>
   PrunePreview(kind: string): Promise<PrunePreview>
+  DockerDiskUsage(): Promise<DockerDiskUsage>
   PruneApply(kind: string, ids: string[]): Promise<PruneResult>
   ListCompose(): Promise<ComposeProject[]>
   OpenComposeFile(): Promise<string>
@@ -132,6 +133,8 @@ export interface Backend {
   pullImage(ref: string): Promise<void>
   cancelPull(ref: string): Promise<void>
   prunePreview(kind: PruneKind): Promise<PrunePreview>
+  /** Resumen tipo `docker system df`; puede tardar unos segundos. */
+  dockerDiskUsage(): Promise<DockerDiskUsage>
   pruneApply(kind: PruneKind, ids: string[]): Promise<PruneResult>
   listCompose(): Promise<ComposeProject[]>
   // Diálogo nativo para elegir un compose.yaml; devuelve el proyecto o '' si se cancela.
@@ -202,6 +205,7 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     pullImage: (r) => b.PullImage(r),
     cancelPull: (r) => b.CancelPull(r),
     prunePreview: (k) => b.PrunePreview(k),
+    dockerDiskUsage: () => b.DockerDiskUsage(),
     pruneApply: (k, ids) => b.PruneApply(k, ids),
     listCompose: () => b.ListCompose(),
     openComposeFile: () => b.OpenComposeFile(),
@@ -317,6 +321,7 @@ function mockBackend(): Backend {
     pullImage: async (r) => dk.pull(r),
     cancelPull: async (r) => dk.cancelPull(r),
     prunePreview: async (k) => dk.prunePreview(k),
+    dockerDiskUsage: () => delay(dk.diskUsage(), 400),
     pruneApply: async (k, ids) => dk.pruneApply(k, ids),
     listCompose: async () => dk.compose(),
     openComposeFile: async () => dk.openComposeFile(),

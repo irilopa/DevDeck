@@ -98,6 +98,21 @@ type PruneResultDTO struct {
 	Failed  []PruneFailDTO `json:"failed"`
 }
 
+// DiskItemDTO es una fila de `docker system df`.
+type DiskItemDTO struct {
+	Total       int   `json:"total"`
+	Active      int   `json:"active"`
+	Size        int64 `json:"size"`
+	Reclaimable int64 `json:"reclaimable"`
+}
+
+type DiskUsageDTO struct {
+	Images     DiskItemDTO `json:"images"`
+	Containers DiskItemDTO `json:"containers"`
+	Volumes    DiskItemDTO `json:"volumes"`
+	BuildCache DiskItemDTO `json:"buildCache"`
+}
+
 type ComposeDTO struct {
 	Name       string   `json:"name"`
 	WorkingDir string   `json:"workingDir"`
@@ -339,6 +354,29 @@ func (b *Bridge) CancelPull(ref string) {
 }
 
 // ---- limpieza ----
+
+var errNoDiskUsage = errors.New("este cliente de Docker no informa del uso de disco")
+
+// DockerDiskUsage resume el espacio que ocupa Docker, como `docker system df`.
+// El daemon recorre los volúmenes para medirlos, así que puede tardar unos segundos.
+func (b *Bridge) DockerDiskUsage() (DiskUsageDTO, error) {
+	d := b.s.docker
+	if d == nil {
+		return DiskUsageDTO{}, errDockerOff
+	}
+	du, ok := d.client.(dockerx.DiskUsager)
+	if !ok {
+		return DiskUsageDTO{}, errNoDiskUsage
+	}
+	ctx, cancel := opCtx()
+	defer cancel()
+	u, err := du.DiskUsage(ctx)
+	if err != nil {
+		return DiskUsageDTO{}, err
+	}
+	item := func(i dockerx.DiskItem) DiskItemDTO { return DiskItemDTO(i) }
+	return DiskUsageDTO{Images: item(u.Images), Containers: item(u.Containers), Volumes: item(u.Volumes), BuildCache: item(u.BuildCache)}, nil
+}
 
 func (b *Bridge) unused(kind string) ([]dockerx.Prunable, error) {
 	r, err := b.resources()
