@@ -31,9 +31,10 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
 - [x] **5. Contenedores favoritos**
   - Hacer: marcar con una estrella y mostrar arriba de la lista. Guardar los nombres (no los ID, que cambian al recrear) en `config.json`.
 
-- [ ] **6. Umbral de disco por punto de montaje**
+- [x] **6. Umbral de disco por punto de montaje**
   - Ahora `Thresholds.Disk` (`internal/config`) es uno para todos.
   - Hacer: mapa `punto de montaje → umbral` con el valor global como predeterminado; editable en Ajustes. Subir `Config.Version` y migrar ficheros antiguos en `Normalize`.
+  - Hecho sin subir `Config.Version`: el campo nuevo (`disk_mounts`) es opcional y los ficheros antiguos siguen valiendo tal cual.
 
 - [ ] **7. Matar el proceso que ocupa un puerto**
   - Hacer: en `PortsPane.svelte`, acción «Terminar proceso» que reutiliza el flujo SIGTERM → SIGKILL con confirmación del Dashboard. Si el puerto es de un contenedor, ofrecer parar el contenedor.

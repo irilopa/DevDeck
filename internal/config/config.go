@@ -38,6 +38,20 @@ type Thresholds struct {
 	CPU  int `json:"cpu"`
 	RAM  int `json:"ram"`
 	Disk int `json:"disk"`
+	// DiskMounts guarda umbrales propios por punto de montaje; el resto usa
+	// Disk. Los ficheros antiguos no lo traen y siguen valiendo tal cual.
+	DiskMounts map[string]int `json:"disk_mounts,omitempty"`
+}
+
+// MaxDiskMounts limita los umbrales por punto de montaje.
+const MaxDiskMounts = 50
+
+// DiskFor devuelve el umbral de un punto de montaje.
+func (t Thresholds) DiskFor(mount string) int {
+	if v, ok := t.DiskMounts[mount]; ok {
+		return v
+	}
+	return t.Disk
 }
 
 type Window struct {
@@ -86,6 +100,7 @@ func (c *Config) Normalize() {
 	c.Thresholds.CPU = pct(c.Thresholds.CPU, d.Thresholds.CPU)
 	c.Thresholds.RAM = pct(c.Thresholds.RAM, d.Thresholds.RAM)
 	c.Thresholds.Disk = pct(c.Thresholds.Disk, d.Thresholds.Disk)
+	c.Thresholds.DiskMounts = normalizeMounts(c.Thresholds.DiskMounts, c.Thresholds.Disk)
 	if c.Window.Width < 640 || c.Window.Height < 400 {
 		c.Window = d.Window
 	}
@@ -94,6 +109,22 @@ func (c *Config) Normalize() {
 	}
 	c.ComposeFiles = normalizeCompose(c.ComposeFiles)
 	c.Favorites = normalizeFavorites(c.Favorites)
+}
+
+// normalizeMounts descarta umbrales fuera de rango o iguales al global y
+// devuelve siempre un mapa nuevo (o nil), nunca el que recibió.
+func normalizeMounts(in map[string]int, global int) map[string]int {
+	var out map[string]int
+	for m, v := range in {
+		if m == "" || len(m) > 255 || v < 1 || v > 100 || v == global || len(out) == MaxDiskMounts {
+			continue
+		}
+		if out == nil {
+			out = map[string]int{}
+		}
+		out[m] = v
+	}
+	return out
 }
 
 // normalizeFavorites quita vacíos y repetidos y devuelve siempre una copia.

@@ -120,8 +120,12 @@ export interface EnvList { source: 'shell' | 'process'; shell?: string; reason?:
 export interface ToolVersion { name: string; version: string; path: string; found: boolean }
 export interface Settings {
   theme: ThemeSetting; refreshSeconds: number; cpu: number; ram: number; disk: number
+  /** Umbral propio por punto de montaje; los que no están usan `disk`. */
+  diskMounts: Record<string, number>
   minimizeToTray: boolean; notifications: boolean; publicIpEnabled: boolean
   trayAvailable: boolean; configPath: string
+  /** Solo lectura: puntos de montaje detectados. */
+  mounts: string[]
 }
 export interface AlertEvent { key: string; label: string; value: number; threshold: number; title: string; body: string; critical: boolean }
 export interface AlertRecord { key: string; label: string; value: number; threshold: number; at: number; critical: boolean }

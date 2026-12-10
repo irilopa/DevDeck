@@ -437,7 +437,7 @@ func TestSettingsAndServicesJSONContract(t *testing.T) {
 			}
 		}
 	}
-	check("settings", SettingsDTO{}, "theme", "refreshSeconds", "cpu", "ram", "disk", "minimizeToTray", "notifications", "publicIpEnabled", "trayAvailable", "configPath")
+	check("settings", SettingsDTO{}, "theme", "refreshSeconds", "cpu", "ram", "disk", "minimizeToTray", "notifications", "publicIpEnabled", "trayAvailable", "configPath", "diskMounts", "mounts")
 	check("unit", UnitDTO{}, "name", "description", "load", "active", "sub", "enabled")
 	check("env", EnvVarDTO{}, "name", "value", "secret")
 	check("env list", EnvDTO{Shell: "/bin/zsh", Reason: "x"}, "source", "shell", "reason", "vars")
@@ -488,5 +488,48 @@ func TestEnvFallsBackWhenShellFails(t *testing.T) {
 	}
 	if _, err := b.ToolVersions(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAlertsUsePerMountDiskThreshold(t *testing.T) {
+	n := &fakeNotifier{}
+	s, rec, load := newAlertService(t, n)
+	// /home al 10 % con umbral propio de 5 % avisa; / al 96 % con umbral propio de 99 % no.
+	s.cfg.Update(func(c *config.Config) { c.Thresholds.DiskMounts = map[string]int{"/": 99, "/home": 5} })
+	load.set(10, 10, 96)
+	waitFor(t, "alerta de /home", func() bool { return rec.count(EventAlert) >= 1 })
+	time.Sleep(20 * time.Millisecond)
+	for _, e := range rec.all(EventAlert) {
+		if a := e.data.(AlertDTO); a.Key != "disk:/home" || a.Threshold != 5 {
+			t.Fatalf("%+v", a)
+		}
+	}
+}
+
+func TestSettingsDiskMounts(t *testing.T) {
+	n := &fakeNotifier{}
+	s, _, _ := newAlertService(t, n)
+	b := s.Bridge()
+	in := b.GetSettings()
+	if !slices.Equal(in.Mounts, []string{"/", "/home"}) || in.DiskMounts == nil {
+		t.Fatalf("montajes detectados: %+v", in)
+	}
+	in.DiskMounts = map[string]int{"/home": 80, "/mnt/usb": 70, "/": in.Disk}
+	got, err := b.SaveSettings(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// El igual al global se descarta; el no montado se conserva y aparece en la lista.
+	if !reflect.DeepEqual(got.DiskMounts, map[string]int{"/home": 80, "/mnt/usb": 70}) || !slices.Contains(got.Mounts, "/mnt/usb") {
+		t.Fatalf("%+v", got)
+	}
+	if th := s.cfg.Get().Thresholds; th.DiskFor("/home") != 80 || th.DiskFor("/") != th.Disk {
+		t.Fatalf("%+v", th)
+	}
+	for _, bad := range []map[string]int{{"/": 0}, {"/": 101}, {"": 50}} {
+		in.DiskMounts = bad
+		if _, err := b.SaveSettings(in); err == nil {
+			t.Errorf("%v debía rechazarse", bad)
+		}
 	}
 }

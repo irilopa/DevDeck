@@ -441,6 +441,7 @@ const mockEnv = (): EnvVar[] => [
 ]
 
 export function createServicesMock(sink: LogSink) {
+  let diskMounts: Record<string, number> = { '/boot/efi': 98 }
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   const mk = (name: string, description: string, active: string, sub: string, enabled: string): ServiceUnit => ({ name, description, load: 'loaded', active, sub, enabled })
   const system: ServiceUnit[] = [
@@ -502,12 +503,14 @@ export function createServicesMock(sink: LogSink) {
     ],
     settings: (st: AppState): Settings => ({
       theme: st.theme, refreshSeconds: st.refreshSeconds, cpu: 90, ram: 90, disk: 90, minimizeToTray: false, notifications: true,
+      diskMounts: { ...diskMounts }, mounts: ['/', '/boot/efi', '/home'],
       publicIpEnabled: st.publicIpEnabled, trayAvailable: new URLSearchParams(location.search).get('tray') !== 'no', configPath: '~/.config/devdeck/config.json',
     }),
     save(st: AppState, x: Settings): Settings {
       if (x.refreshSeconds < 1 || x.refreshSeconds > 10) throw new Error('el intervalo debe estar entre 1 y 10 segundos')
       Object.assign(st, { theme: x.theme, refreshSeconds: x.refreshSeconds, publicIpEnabled: x.publicIpEnabled })
-      return x
+      diskMounts = Object.fromEntries(Object.entries(x.diskMounts).filter(([, v]) => v !== x.disk))
+      return { ...x, diskMounts: { ...diskMounts } }
     },
     alertHistory: () => [...history],
     onAlert(cb: (a: AlertEvent) => void) {

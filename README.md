@@ -11,7 +11,7 @@ Panel de escritorio para gestionar **Docker** y **monitorizar el sistema** (CPU,
 | **Red** | Tráfico por interfaz con gráficas, puertos en escucha (con aviso si están expuestos), conexiones activas, ping, DNS, comprobación de puerto TCP e IP pública (opcional). |
 | **Servicios** | Servicios de systemd del sistema y del usuario (iniciar/parar/reiniciar/activar en el arranque, con polkit), registro con `journalctl`, variables de entorno de tu shell, como en una terminal nueva (secretos ocultos), y versiones de herramientas de desarrollo. |
 | **Alertas** | Historial local de los últimos 100 avisos de CPU, memoria y disco, con hora, valor y umbral. |
-| **Ajustes** | Tema, intervalo de actualización, umbrales de alerta, bandeja del sistema, IP pública. |
+| **Ajustes** | Tema, intervalo de actualización, umbrales de alerta (también uno propio por punto de montaje), bandeja del sistema, IP pública. |
 
 Atajos: **Ctrl+F** busca en la pestaña actual, **F5** actualiza, **Ctrl+Q** sale.
 
@@ -97,6 +97,5 @@ La bandeja usa StatusNotifierItem. En GNOME necesita la extensión *AppIndicator
 
 - **Consumo en reposo:** con el Dashboard visible y refresco cada 2 s se miden unos 3,1 % de CPU de un núcleo; casi todo es WebKit redibujando la página, el backend en Go gasta en torno a 0,3 %. Con la ventana minimizada u oculta en la bandeja se deja de muestrear y baja a menos de 0,1 % (solo quedan las alertas). La memoria (PSS) ronda los 390 MB, de los que unos 240 MB son del proceso de WebKit. Medido con `just medir` en Ubuntu 24.04 bajo Xvfb, sin aceleración gráfica; en un escritorio real con GPU la cifra de CPU puede variar. La medida anterior (4,6 % y 244 MB) se tomó en otro equipo y no se puede comparar directamente; en este mismo entorno, antes de estos cambios, eran 3,2 % con la ventana visible y 0,9 % minimizada.
 - **Posición de la ventana:** Wails no puede leerla ni fijarla en Wayland; solo se recuerda el tamaño.
-- Los umbrales de disco son uno solo para todos los puntos de montaje.
 - Si la shell no arranca en 4 s o falla, la vista de Entorno muestra las variables del proceso DevDeck y lo avisa; en Windows siempre son las del proceso.
 - Solo español, tema oscuro por defecto (claro y «del sistema» disponibles).

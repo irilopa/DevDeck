@@ -121,7 +121,7 @@ func (s *Service) checkAlerts(ctx context.Context) {
 		ms = append(ms, alerts.Metric{Key: "ram", Label: "Memoria", Value: snap.Mem.UsedPercent, Threshold: float64(th.RAM)})
 	}
 	for _, d := range snap.Disks {
-		ms = append(ms, alerts.Metric{Key: "disk:" + d.Mount, Label: "Disco " + d.Mount, Value: d.UsedPercent, Threshold: float64(th.Disk)})
+		ms = append(ms, alerts.Metric{Key: "disk:" + d.Mount, Label: "Disco " + d.Mount, Value: d.UsedPercent, Threshold: float64(th.DiskFor(d.Mount))})
 	}
 	now := time.Now()
 	fired := a.eval.Update(now, ms)

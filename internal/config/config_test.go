@@ -101,3 +101,20 @@ func TestNormalizeComposeFiles(t *testing.T) {
 		t.Fatalf("compose_files = %+v", c.ComposeFiles)
 	}
 }
+
+func TestNormalizeDiskMounts(t *testing.T) {
+	c := Default()
+	in := map[string]int{"/": 95, "/home": 90, "/boot": 0, "": 50, "/data": 101}
+	c.Thresholds.DiskMounts = in
+	c.Normalize()
+	if !reflect.DeepEqual(c.Thresholds.DiskMounts, map[string]int{"/": 95}) {
+		t.Fatalf("%v", c.Thresholds.DiskMounts)
+	}
+	in["/"] = 1
+	if c.Thresholds.DiskMounts["/"] != 95 {
+		t.Fatal("Normalize debe copiar el mapa")
+	}
+	if c.Thresholds.DiskFor("/") != 95 || c.Thresholds.DiskFor("/home") != 90 {
+		t.Fatal("DiskFor")
+	}
+}

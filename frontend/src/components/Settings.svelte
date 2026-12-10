@@ -19,7 +19,7 @@
     loadError = ''
     try {
       saved = await backend.getSettings()
-      form = { ...saved }
+      form = clone(saved)
     } catch (err) {
       loadError = t('set.load.failed', errText(err))
     }
@@ -34,7 +34,7 @@
     try {
       const r = await backend.saveSettings(form)
       saved = r
-      form = { ...r }
+      form = clone(r)
       applyTheme(r.theme)
       toast(t('set.saved'), 2500, 'info')
     } catch (err) {
@@ -43,7 +43,15 @@
       saving = false
     }
   }
-  const reset = () => { if (saved) form = { ...saved }; if (saved) applyTheme(saved.theme) }
+  const reset = () => { if (saved) form = clone(saved); if (saved) applyTheme(saved.theme) }
+  // Copia profunda: diskMounts es un objeto y no debe compartirse con `saved`.
+  const clone = (s: Settings): Settings => ({ ...s, diskMounts: { ...s.diskMounts }, mounts: [...s.mounts] })
+
+  function setOwn(mount: string, own: boolean) {
+    if (!form) return
+    if (own) form.diskMounts[mount] = form.disk
+    else delete form.diskMounts[mount]
+  }
   // Vista previa del tema al elegirlo, sin guardar.
   $effect(() => { if (form) applyTheme(form.theme) })
 </script>
@@ -83,6 +91,24 @@
           <div class="range"><input id="thr-{k}" type="range" min="1" max="100" step="1" bind:value={form[k]} disabled={!form.notifications} /><output for="thr-{k}">{t('set.thr.unit', form[k])}</output></div>
         </div>
       {/each}
+      {#if form.mounts.length}
+        <div class="row mounts">
+          <div class="lbl">{t('set.thr.mounts')}<small>{t('set.thr.mounts.hint')}</small></div>
+          <ul>
+            {#each form.mounts as m (m)}
+              {@const own = m in form.diskMounts}
+              <li>
+                <label class="mount"><input type="checkbox" class="switch" title={t('set.thr.mount.own')} checked={own} disabled={!form.notifications} onchange={(e) => setOwn(m, e.currentTarget.checked)} /><span class="num">{m}</span></label>
+                {#if own}
+                  <div class="range"><input type="range" min="1" max="100" step="1" aria-label={`${t('set.thr.disk')} ${m}`} bind:value={form.diskMounts[m]} disabled={!form.notifications} /><output>{t('set.thr.unit', form.diskMounts[m])}</output></div>
+                {:else}
+                  <span class="caption muted">{t('set.thr.mount.global', form.disk)}</span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     </fieldset>
 
     <fieldset>
@@ -125,6 +151,10 @@
   .range { display: flex; align-items: center; gap: 12px; }
   .range input { inline-size: 180px; accent-color: var(--control-accent); min-block-size: var(--hit); }
   output { min-inline-size: 4ch; text-align: end; font-variant-numeric: tabular-nums; }
+  .mounts { flex-direction: column; align-items: stretch; gap: 8px; }
+  .mounts ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .mounts li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-block-size: var(--hit); }
+  .mount { display: flex; align-items: center; gap: 10px; min-inline-size: 0; overflow-wrap: anywhere; }
   .switch { inline-size: 22px; block-size: 22px; accent-color: var(--control-accent); flex: none; }
   .path { color: var(--text-muted); overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
