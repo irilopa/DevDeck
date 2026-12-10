@@ -21,6 +21,8 @@ interface Bound {
   ContainerAction(id: string, action: string): Promise<void>
   OpenTerminal(id: string): Promise<void>
   CopyText(text: string): Promise<void>
+  Favorites(): Promise<string[]>
+  SetFavorite(name: string, on: boolean): Promise<string[]>
   OpenPort(host: string, port: number): Promise<void>
   SaveText(suggestedName: string, content: string): Promise<string>
   StartLogs(id: string, tail: number): Promise<string>
@@ -104,6 +106,8 @@ export interface Backend {
   containerAction(id: string, action: ContainerAction): Promise<void>
   openTerminal(id: string): Promise<void>
   copyText(text: string): Promise<void>
+  favorites(): Promise<string[]>
+  setFavorite(name: string, on: boolean): Promise<string[]>
   openPort(host: string, port: number): Promise<void>
   /** Devuelve la ruta guardada, o '' si el usuario canceló. */
   saveText(suggestedName: string, content: string): Promise<string>
@@ -173,6 +177,8 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     containerAction: (id, a) => b.ContainerAction(id, a),
     openTerminal: (id) => b.OpenTerminal(id),
     copyText: (t) => b.CopyText(t),
+    favorites: () => b.Favorites(),
+    setFavorite: (n, on) => b.SetFavorite(n, on),
     openPort: (host, port) => b.OpenPort(host, port),
     saveText: (n, c) => b.SaveText(n, c),
     startLogs: (id, tail) => b.StartLogs(id, tail),
@@ -249,6 +255,7 @@ function mockBackend(): Backend {
     if (id === 'network') nk.start()
     else nk.stop()
   }
+  let favs = ['app-web-1']
   const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms))
   return {
     mock: true,
@@ -280,6 +287,12 @@ function mockBackend(): Backend {
     containerAction: (id, a) => dk.action(id, a),
     openTerminal: async (id) => console.info('[mock] terminal', id),
     copyText: async (t) => void navigator.clipboard?.writeText(t).catch(() => {}),
+    favorites: async () => [...favs],
+    setFavorite: async (n, on) => {
+      favs = favs.filter((x) => x !== n)
+      if (on) favs.push(n)
+      return [...favs]
+    },
     openPort: async (host, port) => void window.open(portHref({ host, port }), '_blank'),
     saveText: async (n) => `/home/usuario/${n}`,
     startLogs: async (id) => dk.startLogs(id),

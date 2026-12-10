@@ -28,7 +28,7 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
 
 ## Prioridad media: comodidad
 
-- [ ] **5. Contenedores favoritos**
+- [x] **5. Contenedores favoritos**
   - Hacer: marcar con una estrella y mostrar arriba de la lista. Guardar los nombres (no los ID, que cambian al recrear) en `config.json`.
 
 - [ ] **6. Umbral de disco por punto de montaje**

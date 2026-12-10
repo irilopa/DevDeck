@@ -15,8 +15,10 @@
     onterminal: (c: Container) => void
     oncopy: (c: Container) => void
     onopenport: (host: string, port: number) => void
+    favorite?: boolean
+    onfavorite: () => void
   }
-  let { c, stat, busy, onaction, onlogs, oninspect, onterminal, oncopy, onopenport }: Props = $props()
+  let { c, stat, busy, onaction, onlogs, oninspect, onterminal, oncopy, onopenport, favorite = false, onfavorite }: Props = $props()
 
   const running = $derived(c.state === 'running')
   const paused = $derived(c.state === 'paused')
@@ -50,6 +52,9 @@
 
 <li class="row" class:off={!running && !paused} aria-busy={busy ? 'true' : undefined}>
   <div class="id">
+    <button type="button" class="star" class:on={favorite} aria-pressed={favorite} aria-label={t(favorite ? 'fav.remove' : 'fav.add', c.name)} title={t(favorite ? 'fav.remove' : 'fav.add', c.name)} onclick={onfavorite}>
+      <Icon name={favorite ? 'star-on' : 'star'} size={16} />
+    </button>
     <span class="dot {c.state}" role="img" aria-label={stateLabel} title={stateLabel}></span>
     <div class="names">
       <div class="name-line">
@@ -152,6 +157,13 @@
   .dot.restarting { background: var(--warn); }
 
   .ports { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .star {
+    display: inline-grid; place-items: center; flex: none;
+    inline-size: 28px; block-size: 28px; margin-inline-start: -6px;
+    background: none; border: 0; border-radius: var(--radius-s); color: var(--text-muted); cursor: pointer; opacity: 0.55;
+  }
+  .star:hover, .star:focus-visible, .star.on { opacity: 1; }
+  .star.on { color: var(--warn); }
   .port-link {
     font: inherit; color: var(--control-accent); background: none; border: 0; padding: 0;
     cursor: pointer; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px;

@@ -17,9 +17,24 @@ export const docker = $state<{
   rev: number
   pulls: Record<string, PullProgress>
   compose: Record<string, ComposeEvent>
-}>({ status: null, containers: null, stats: {}, sub: 'containers', rev: 0, pulls: {}, compose: {} })
+  /** Nombres de los contenedores favoritos (se muestran arriba). */
+  favorites: string[]
+}>({ status: null, containers: null, stats: {}, sub: 'containers', rev: 0, pulls: {}, compose: {}, favorites: [] })
+
+/** Marca o desmarca un favorito. Se aplica al momento y se corrige con la respuesta del backend. */
+export async function toggleFavorite(b: Backend, name: string) {
+  const on = !docker.favorites.includes(name)
+  docker.favorites = on ? [...docker.favorites, name] : docker.favorites.filter((n) => n !== name)
+  try {
+    docker.favorites = await b.setFavorite(name, on)
+  } catch (e) {
+    docker.favorites = await b.favorites().catch(() => docker.favorites)
+    toast(t('fav.failed', String(e instanceof Error ? e.message : e)))
+  }
+}
 
 export function attachDocker(b: Backend): () => void {
+  void b.favorites().then((f) => (docker.favorites = f), () => {})
   const offs = [
     b.onDockerStatus((s) => (docker.status = s)),
     b.onDockerContainers((c) => (docker.containers = c)),

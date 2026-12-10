@@ -1,8 +1,9 @@
 import type { ComposeProject, Container, DockerImage, DockerNetwork, DockerVolume } from './types'
 
-/** Ordena: en marcha primero, después por nombre. */
-export function sortContainers(list: Container[]): Container[] {
-  const rank = (c: Container) => (c.state === 'running' ? 0 : c.state === 'paused' ? 1 : 2)
+/** Ordena: favoritos primero; dentro de cada grupo, en marcha, en pausa y el resto, y después por nombre. */
+export function sortContainers(list: Container[], favorites: readonly string[] = []): Container[] {
+  const fav = new Set(favorites)
+  const rank = (c: Container) => (fav.has(c.name) ? 0 : 3) + (c.state === 'running' ? 0 : c.state === 'paused' ? 1 : 2)
   return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
 }
 

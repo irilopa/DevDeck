@@ -1,6 +1,6 @@
 <script lang="ts">
   import { confirmDialog } from '../lib/confirm.svelte'
-  import { docker } from '../lib/docker.svelte'
+  import { docker, toggleFavorite } from '../lib/docker.svelte'
   import { filterContainers, sortContainers, type StateFilter } from '../lib/dockerutil'
   import { t, type Key } from '../lib/i18n'
   import { backend } from '../lib/session'
@@ -15,7 +15,7 @@
   let filter = $state<StateFilter>('all')
   let busy = $state<Record<string, ContainerAction>>({})
 
-  const sorted = $derived(docker.containers ? sortContainers(docker.containers) : null)
+  const sorted = $derived(docker.containers ? sortContainers(docker.containers, docker.favorites) : null)
   const visible = $derived(sorted ? filterContainers(sorted, query, filter) : [])
 
   async function act(c: Container, a: ContainerAction) {
@@ -102,7 +102,7 @@
       {/if}
       <ul class="list" aria-label={t('tab.docker')}>
         {#each visible as c (c.id)}
-          <ContainerRow {c} stat={docker.stats[c.id]} busy={busy[c.id]} onaction={act} {onlogs} {oninspect} onterminal={terminal} oncopy={copyId} onopenport={openPort} />
+          <ContainerRow {c} stat={docker.stats[c.id]} busy={busy[c.id]} onaction={act} {onlogs} {oninspect} onterminal={terminal} oncopy={copyId} onopenport={openPort} favorite={docker.favorites.includes(c.name)} onfavorite={() => toggleFavorite(backend, c.name)} />
         {:else}
           <li class="nomatch muted">{t('docker.nomatch')}</li>
         {/each}

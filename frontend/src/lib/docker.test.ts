@@ -18,6 +18,9 @@ describe('sortContainers', () => {
   test('en marcha, luego en pausa, luego el resto; por nombre dentro de cada grupo', () => {
     expect(sortContainers(list).map((c) => c.name)).toEqual(['beta', 'gamma', 'alpha', 'zeta'])
   })
+  test('los favoritos van primero, con el mismo orden dentro', () => {
+    expect(sortContainers(list, ['zeta', 'gamma', 'no-existe']).map((c) => c.name)).toEqual(['gamma', 'zeta', 'beta', 'alpha'])
+  })
   test('no modifica el original', () => {
     const copy = [...list]
     sortContainers(list)

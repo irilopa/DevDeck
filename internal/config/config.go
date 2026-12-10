@@ -15,6 +15,8 @@ const (
 	MaxRefresh = 10
 	// MaxComposeFiles limita los proyectos de Compose abiertos a mano.
 	MaxComposeFiles = 20
+	// MaxFavorites limita los contenedores marcados como favoritos.
+	MaxFavorites = 100
 )
 
 // ComposeFile es un proyecto de Compose que el usuario abrió desde su fichero,
@@ -54,6 +56,8 @@ type Config struct {
 	PublicIPEnabled bool          `json:"public_ip_enabled"`
 	Notifications   bool          `json:"notifications"`
 	ComposeFiles    []ComposeFile `json:"compose_files,omitempty"`
+	// Favorites guarda nombres de contenedor, no ID: el ID cambia al recrearlo.
+	Favorites []string `json:"favorites,omitempty"`
 }
 
 // Default devuelve la configuración inicial. El tema oscuro es el predeterminado.
@@ -89,6 +93,24 @@ func (c *Config) Normalize() {
 		c.LastTab = d.LastTab
 	}
 	c.ComposeFiles = normalizeCompose(c.ComposeFiles)
+	c.Favorites = normalizeFavorites(c.Favorites)
+}
+
+// normalizeFavorites quita vacíos y repetidos y devuelve siempre una copia.
+func normalizeFavorites(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range in {
+		if n == "" || len(n) > 255 || seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n)
+		if len(out) == MaxFavorites {
+			break
+		}
+	}
+	return out
 }
 
 // normalizeCompose descarta entradas vacías, rutas relativas y proyectos

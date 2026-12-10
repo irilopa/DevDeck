@@ -566,3 +566,27 @@ func TestOpenPortBuildsLoopbackURL(t *testing.T) {
 		t.Fatal("no debe abrir nada inválido")
 	}
 }
+
+func TestFavoritesPersistByName(t *testing.T) {
+	s, _, _, _ := newDockerService(t)
+	b := s.Bridge()
+	if got := b.Favorites(); got == nil || len(got) != 0 {
+		t.Fatalf("vacío debe ser [] y no nil: %#v", got)
+	}
+	if _, err := b.SetFavorite("web", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SetFavorite("db", true); err != nil {
+		t.Fatal(err)
+	}
+	b.SetFavorite("web", true) // repetido: no duplica
+	got, err := b.SetFavorite("web", false)
+	if err != nil || !slices.Equal(got, []string{"db"}) || !slices.Equal(s.cfg.Get().Favorites, []string{"db"}) {
+		t.Fatalf("%v %v", got, err)
+	}
+	for _, bad := range []string{"", "../x", "a b", "-rf"} {
+		if _, err := b.SetFavorite(bad, true); err == nil {
+			t.Errorf("%q debía rechazarse", bad)
+		}
+	}
+}

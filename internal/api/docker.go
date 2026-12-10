@@ -8,10 +8,12 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/ivan/devdeck/internal/config"
 	"github.com/ivan/devdeck/internal/dockerx"
 )
 
@@ -278,6 +280,37 @@ func (b *Bridge) OpenTerminal(id string) error {
 	// El script de sh es una constante: no incluye ningún dato del usuario.
 	const pick = `command -v bash >/dev/null 2>&1 && exec bash || exec sh`
 	return d.plat.OpenTerminal([]string{"docker", "exec", "-it", id, "sh", "-c", pick})
+}
+
+// Favorites devuelve los nombres de los contenedores marcados como favoritos.
+func (b *Bridge) Favorites() []string { return nonNil(b.s.cfg.Get().Favorites) }
+
+// SetFavorite marca o desmarca un contenedor por su nombre y devuelve la lista
+// resultante. Se guarda el nombre, que sobrevive a recrear el contenedor.
+func (b *Bridge) SetFavorite(name string, on bool) ([]string, error) {
+	if !dockerx.ValidID(name) {
+		return nil, fmt.Errorf("nombre de contenedor no válido: %q", name)
+	}
+	c := b.s.cfg.Update(func(c *config.Config) {
+		list := []string{}
+		for _, n := range c.Favorites {
+			if n != name {
+				list = append(list, n)
+			}
+		}
+		if on {
+			if len(list) >= config.MaxFavorites {
+				return
+			}
+			list = append(list, name)
+		}
+		c.Favorites = list
+	})
+	b.s.save(c)
+	if on && !slices.Contains(c.Favorites, name) {
+		return nonNil(c.Favorites), fmt.Errorf("como mucho %d favoritos", config.MaxFavorites)
+	}
+	return nonNil(c.Favorites), nil
 }
 
 func (b *Bridge) CopyText(text string) error {
