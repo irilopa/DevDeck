@@ -282,6 +282,22 @@ func (b *Bridge) OpenTerminal(id string) error {
 	return d.plat.OpenTerminal([]string{"docker", "exec", "-it", id, "sh", "-c", pick})
 }
 
+// ListContainers devuelve la lista de contenedores al momento, sin depender
+// de que la pestaña Docker esté abierta (la usan Red y la paleta de comandos).
+func (b *Bridge) ListContainers() ([]ContainerDTO, error) {
+	d := b.s.docker
+	if d == nil {
+		return nil, errDockerOff
+	}
+	ctx, cancel := opCtx()
+	defer cancel()
+	list, err := d.client.Containers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return nonNil(toContainerDTOs(list)), nil
+}
+
 // Favorites devuelve los nombres de los contenedores marcados como favoritos.
 func (b *Bridge) Favorites() []string { return nonNil(b.s.cfg.Get().Favorites) }
 

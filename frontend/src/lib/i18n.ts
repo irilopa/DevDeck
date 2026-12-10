@@ -305,6 +305,11 @@ const es = {
   'port.free.note': 'Se liberará el puerto {0}/{1}.',
   'port.free.unknown': 'No se conoce el proceso: pertenece a otro usuario. Para verlo, ejecuta DevDeck con permisos, o usa «sudo ss -ltnp».',
   'port.unknown': 'Desconocido',
+  'port.ctr.via': 'Contenedor Docker · {0}',
+  'port.ctr.stop': 'Detener el contenedor',
+  'port.ctr.aria': 'Liberar el puerto {0} deteniendo el contenedor {1}',
+  'port.ctr.title': 'Detener contenedor',
+  'port.ctr.msg': 'El puerto {1} lo publica el contenedor «{0}». Se detendrá el contenedor para liberarlo; podrás iniciarlo de nuevo desde la pestaña Docker.',
 
   'conn.search': 'Buscar conexiones',
   'conn.only': 'Solo establecidas',

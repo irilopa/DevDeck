@@ -226,6 +226,7 @@ export function createDockerMock() {
 
   return {
     start, stop, action, startLogs, stopLogs,
+    list: () => structuredClone(list),
     diagnose(id: string): ContainerDiagnosis {
       const c = list.find((item) => item.id === id)
       if (!c) throw new Error(t('diagnosis.missing'))
@@ -380,7 +381,7 @@ export function createNetMock() {
     proto, port, addrs: exposed ? ['0.0.0.0', '::'] : ['127.0.0.1'], pid, process, exposed,
   })
   const sockets = (): NetSockets => mode === 'empty' ? { listening: [], conns: [], truncated: false } : {
-    listening: [lp(22, '', 0, true), lp(53, 'systemd-resolved', 812, false), lp(631, 'cupsd', 1120, false), lp(3000, 'node', 20411, true), lp(5353, 'avahi-daemon', 902, true, 'udp'),
+    listening: [lp(22, '', 0, true), lp(80, '', 0, true), lp(443, 'docker-proxy', 2210, true), lp(53, 'systemd-resolved', 812, false), lp(631, 'cupsd', 1120, false), lp(3000, 'node', 20411, true), lp(5353, 'avahi-daemon', 902, true, 'udp'),
       lp(5432, 'postgres', 1885, false), lp(8080, 'java', 30112, true), lp(9229, 'node', 20411, false)],
     conns: ([
       ['brave', 'ESTABLISHED', '192.168.1.42:51822', '142.250.184.78:443'], ['brave', 'ESTABLISHED', '192.168.1.42:51830', '151.101.1.69:443'],

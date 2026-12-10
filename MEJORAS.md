@@ -36,8 +36,9 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
   - Hacer: mapa `punto de montaje → umbral` con el valor global como predeterminado; editable en Ajustes. Subir `Config.Version` y migrar ficheros antiguos en `Normalize`.
   - Hecho sin subir `Config.Version`: el campo nuevo (`disk_mounts`) es opcional y los ficheros antiguos siguen valiendo tal cual.
 
-- [ ] **7. Matar el proceso que ocupa un puerto**
+- [x] **7. Matar el proceso que ocupa un puerto**
   - Hacer: en `PortsPane.svelte`, acción «Terminar proceso» que reutiliza el flujo SIGTERM → SIGKILL con confirmación del Dashboard. Si el puerto es de un contenedor, ofrecer parar el contenedor.
+  - La parte del proceso ya existía («Liberar puerto»). Añadido: si el puerto lo publica un contenedor, se muestra el contenedor y se ofrece detenerlo.
 
 - [ ] **8. Paleta de comandos (Ctrl+K)**
   - Hacer: buscador global de contenedores, servicios, puertos y pestañas con acciones rápidas (reiniciar, ver logs, abrir puerto).

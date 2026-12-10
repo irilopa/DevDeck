@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { canFree, filterConns, filterPorts, lossLevel, niceMax, rate, validHost, validPort, wellKnown } from './netutil'
-import type { ListenPort, NetConn } from './types'
+import { canFree, containerForPort, filterConns, filterPorts, lossLevel, niceMax, rate, validHost, validPort, wellKnown } from './netutil'
+import type { Container, ListenPort, NetConn } from './types'
 
 describe('niceMax', () => {
   test.each([
@@ -56,4 +56,20 @@ test('canFree no ofrece procesos desconocidos ni el init', () => {
   expect(canFree(lp(80, 'nginx', 0))).toBe(false)
   expect(canFree(lp(80, 'init', 1))).toBe(false)
   expect(canFree(lp(80, 'nginx', 4242))).toBe(true)
+})
+
+describe('containerForPort', () => {
+  const c = (name: string, ports: string[], state = 'running') =>
+    ({ id: name, shortId: name, name, image: 'img', state, status: '', ports, project: '', created: 0 }) as Container
+  const cs = [c('web', ['3000→3000/tcp']), c('parado', ['8080→80/tcp'], 'exited'), c('dns', ['53→53/udp'])]
+  const lp = (port: number, process: string, pid: number, proto = 'tcp') => ({ proto, port, addrs: [], pid, process, exposed: true })
+  test('el proxy de Docker o un proceso invisible apuntan al contenedor', () => {
+    expect(containerForPort(lp(3000, 'docker-proxy', 99), cs)?.name).toBe('web')
+    expect(containerForPort(lp(3000, '', 0), cs)?.name).toBe('web')
+  })
+  test('un proceso normal, un contenedor parado o UDP no cuentan', () => {
+    expect(containerForPort(lp(3000, 'node', 1234), cs)).toBeNull()
+    expect(containerForPort(lp(8080, '', 0), cs)).toBeNull()
+    expect(containerForPort(lp(53, '', 0, 'udp'), cs)).toBeNull()
+  })
 })

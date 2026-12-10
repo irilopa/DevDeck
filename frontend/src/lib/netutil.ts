@@ -1,5 +1,6 @@
 import { bytes } from './format'
-import type { ListenPort, NetConn } from './types'
+import { publishedPort } from './dockerutil'
+import type { Container, ListenPort, NetConn } from './types'
 
 /** «1.2 MiB/s». */
 export const rate = (bps: number) => bytes(bps) + '/s'
@@ -51,3 +52,14 @@ export function lossLevel(pct: number): 'ok' | 'warn' | 'danger' {
 
 /** Procesos que nunca se ofrecen para cerrar desde «liberar puerto». */
 export const canFree = (p: ListenPort) => p.pid > 1
+
+/**
+ * Contenedor que publica este puerto, si el proceso que escucha es el proxy de
+ * Docker (o no se ve, porque es de root). Un proceso normal del equipo que use
+ * el mismo número no cuenta: ese se cierra como cualquier otro.
+ */
+export function containerForPort(p: ListenPort, containers: readonly Container[]): Container | null {
+  if (p.proto !== 'tcp' && p.proto !== 'tcp6') return null
+  if (p.pid > 0 && !/^(docker-proxy|rootlessport|rootlesskit)/.test(p.process)) return null
+  return containers.find((c) => c.state === 'running' && c.ports.some((s) => publishedPort(s)?.port === p.port)) ?? null
+}

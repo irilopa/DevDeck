@@ -590,3 +590,12 @@ func TestFavoritesPersistByName(t *testing.T) {
 		}
 	}
 }
+
+func TestListContainersOnDemand(t *testing.T) {
+	s, _, fd, _ := newDockerService(t)
+	fd.setList([]dockerx.Container{{ID: strings.Repeat("a", 64), Name: "web", State: "running"}}, nil)
+	got, err := s.Bridge().ListContainers()
+	if err != nil || len(got) != 1 || got[0].Name != "web" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

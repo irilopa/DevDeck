@@ -21,6 +21,7 @@ interface Bound {
   ContainerAction(id: string, action: string): Promise<void>
   OpenTerminal(id: string): Promise<void>
   CopyText(text: string): Promise<void>
+  ListContainers(): Promise<Container[]>
   Favorites(): Promise<string[]>
   SetFavorite(name: string, on: boolean): Promise<string[]>
   OpenPort(host: string, port: number): Promise<void>
@@ -106,6 +107,8 @@ export interface Backend {
   containerAction(id: string, action: ContainerAction): Promise<void>
   openTerminal(id: string): Promise<void>
   copyText(text: string): Promise<void>
+  // Lista al momento, aunque la pestaña Docker no esté abierta.
+  listContainers(): Promise<Container[]>
   favorites(): Promise<string[]>
   setFavorite(name: string, on: boolean): Promise<string[]>
   openPort(host: string, port: number): Promise<void>
@@ -177,6 +180,7 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     containerAction: (id, a) => b.ContainerAction(id, a),
     openTerminal: (id) => b.OpenTerminal(id),
     copyText: (t) => b.CopyText(t),
+    listContainers: () => b.ListContainers(),
     favorites: () => b.Favorites(),
     setFavorite: (n, on) => b.SetFavorite(n, on),
     openPort: (host, port) => b.OpenPort(host, port),
@@ -287,6 +291,7 @@ function mockBackend(): Backend {
     containerAction: (id, a) => dk.action(id, a),
     openTerminal: async (id) => console.info('[mock] terminal', id),
     copyText: async (t) => void navigator.clipboard?.writeText(t).catch(() => {}),
+    listContainers: async () => dk.list(),
     favorites: async () => [...favs],
     setFavorite: async (n, on) => {
       favs = favs.filter((x) => x !== n)
