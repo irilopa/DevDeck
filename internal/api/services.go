@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"time"
 
@@ -137,9 +138,31 @@ func (b *Bridge) ListEnv() ([]EnvVarDTO, error) {
 	vars := devenv.Env(sv.environ())
 	out := make([]EnvVarDTO, 0, len(vars))
 	for _, v := range vars {
-		out = append(out, EnvVarDTO{Name: v.Name, Value: v.Value, Secret: v.Secret})
+		val := v.Value
+		if v.Secret {
+			// Las credenciales no viajan en claro al WebView salvo petición explícita con RevealEnv.
+			val = ""
+		}
+		out = append(out, EnvVarDTO{Name: v.Name, Value: val, Secret: v.Secret})
 	}
 	return out, nil
+}
+
+// RevealEnv devuelve el valor real de una variable de entorno concreta bajo acción explícita del usuario.
+func (b *Bridge) RevealEnv(name string) (string, error) {
+	sv, err := b.devenv()
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		return "", errors.New("nombre de variable vacío")
+	}
+	for _, v := range devenv.Env(sv.environ()) {
+		if v.Name == name {
+			return v.Value, nil
+		}
+	}
+	return "", fmt.Errorf("variable %q no encontrada", name)
 }
 
 func (b *Bridge) ToolVersions() ([]ToolDTO, error) {

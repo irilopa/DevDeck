@@ -55,9 +55,11 @@ type Service struct {
 	svc    *svcState
 	alerts *alertState
 
-	configPath string
-	quit       func() // lo fija main: cierra de verdad la aplicación (no solo oculta la ventana)
-	trayOK     bool
+	configPath    string
+	logPath       string
+	configWarning string
+	quit          func() // lo fija main: cierra de verdad la aplicación (no solo oculta la ventana)
+	trayOK        bool
 
 	mu         sync.Mutex
 	root       context.Context
@@ -65,6 +67,7 @@ type Service struct {
 	cancel     context.CancelFunc
 	ctx        context.Context // contexto del muestreo activo
 	active     string
+	visible    bool
 	wg         sync.WaitGroup
 }
 
@@ -73,7 +76,8 @@ func NewService(mon Sampler, ctl sysmon.Controller, cfg *config.Holder, store Sa
 		mon: mon, ctl: ctl, cfg: cfg, store: store, emit: emit, log: log, version: version,
 		// La primera lectura de CPU es un delta desde que se creó la fuente: sin
 		// esta espera daría 0 %.
-		warmup: 700 * time.Millisecond,
+		warmup:  700 * time.Millisecond,
+		visible: true,
 	}
 	s.root, s.rootCancel = context.WithCancel(context.Background())
 	s.interval = func() time.Duration { return time.Duration(s.cfg.Get().RefreshSeconds) * time.Second }
@@ -112,6 +116,46 @@ func (s *Service) SetQuit(f func()) { s.quit = f }
 // SetTrayAvailable indica si hay bandeja del sistema en esta sesión.
 func (s *Service) SetTrayAvailable(ok bool) { s.mu.Lock(); s.trayOK = ok; s.mu.Unlock() }
 
+// SetConfigWarning registra un aviso de carga inicial de configuración para mostrarlo una vez en la UI.
+func (s *Service) SetConfigWarning(msg string) { s.mu.Lock(); s.configWarning = msg; s.mu.Unlock() }
+
+// SetLogPath guarda la ruta del fichero de registro local para mostrarla en Ajustes.
+func (s *Service) SetLogPath(p string) { s.mu.Lock(); s.logPath = p; s.mu.Unlock() }
+
+// SetWindowVisible pausa el muestreo de la pestaña activa cuando la ventana se
+// oculta en la bandeja y lo reanuda al volver a mostrarla. Las alertas siguen activas.
+func (s *Service) SetWindowVisible(visible bool) {
+	s.mu.Lock()
+	if s.visible == visible {
+		s.mu.Unlock()
+		return
+	}
+	s.visible = visible
+	if !visible {
+		if s.cancel != nil {
+			s.cancel()
+			s.cancel = nil
+			s.ctx = nil
+		}
+		sv := s.svc
+		s.mu.Unlock()
+		if sv != nil && sv.streams != nil {
+			sv.streams.stopAll()
+		}
+		return
+	}
+	if start, ok := s.starters[s.active]; ok && s.cancel == nil && s.root.Err() == nil {
+		ctx, cancel := context.WithCancel(s.root)
+		s.cancel, s.ctx = cancel, ctx
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			start(ctx)
+		}()
+	}
+	s.mu.Unlock()
+}
+
 // HideOnClose dice si cerrar la ventana debe ocultarla en lugar de salir.
 func (s *Service) HideOnClose() bool {
 	s.mu.Lock()
@@ -123,12 +167,17 @@ func (s *Service) HideOnClose() bool {
 // stop cancela el muestreo activo sin esperar.
 func (s *Service) stop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.cancel != nil {
 		s.cancel()
 		s.cancel = nil
+		s.ctx = nil
 	}
 	s.active = ""
+	sv := s.svc
+	s.mu.Unlock()
+	if sv != nil && sv.streams != nil {
+		sv.streams.stopAll()
+	}
 }
 
 // SaveWindow persiste el tamaño de la ventana.
@@ -138,9 +187,15 @@ func (s *Service) SaveWindow(w, h int) {
 }
 
 func (s *Service) save(c config.Config) {
+	_ = s.saveErr(c)
+}
+
+func (s *Service) saveErr(c config.Config) error {
 	if err := s.store.Save(c); err != nil {
 		s.log.Error("guardar configuración", "err", err)
+		return err
 	}
+	return nil
 }
 
 // Bridge devuelve el objeto que se expone a JavaScript. Es un tipo aparte
@@ -152,7 +207,15 @@ type Bridge struct{ s *Service }
 
 func (b *Bridge) GetState() State {
 	c := b.s.cfg.Get()
-	return State{Theme: string(c.Theme), RefreshSeconds: c.RefreshSeconds, LastTab: c.LastTab, Version: b.s.version, PublicIPEnabled: c.PublicIPEnabled, ServicesEnabled: b.s.svc != nil && b.s.svc.mgr != nil}
+	b.s.mu.Lock()
+	warn := b.s.configWarning
+	b.s.configWarning = ""
+	b.s.mu.Unlock()
+	return State{
+		Theme: string(c.Theme), RefreshSeconds: c.RefreshSeconds, LastTab: c.LastTab, Version: b.s.version,
+		PublicIPEnabled: c.PublicIPEnabled, ServicesEnabled: b.s.svc != nil && b.s.svc.mgr != nil,
+		ConfigWarning: warn,
+	}
 }
 
 // SetActiveTab arranca el muestreo solo cuando la pestaña lo necesita.
@@ -167,21 +230,30 @@ func (b *Bridge) SetActiveTab(id string) {
 		s.mu.Unlock()
 		return
 	}
+	prev := s.active
 	if s.cancel != nil {
 		s.cancel()
 		s.cancel = nil
+		s.ctx = nil
 	}
 	s.active = id
-	if start, ok := s.starters[id]; ok {
-		ctx, cancel := context.WithCancel(s.root)
-		s.cancel, s.ctx = cancel, ctx
-		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
-			start(ctx)
-		}()
+	if s.visible {
+		if start, ok := s.starters[id]; ok {
+			ctx, cancel := context.WithCancel(s.root)
+			s.cancel, s.ctx = cancel, ctx
+			s.wg.Add(1)
+			go func() {
+				defer s.wg.Done()
+				start(ctx)
+			}()
+		}
 	}
+	sv := s.svc
 	s.mu.Unlock()
+
+	if prev == "services" && sv != nil && sv.streams != nil {
+		sv.streams.stopAll()
+	}
 
 	s.save(s.cfg.Update(func(c *config.Config) { c.LastTab = id }))
 }

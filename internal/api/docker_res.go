@@ -482,6 +482,19 @@ func (b *Bridge) ComposeAction(project, action string) error {
 	d.busy[p.Name] = true
 	d.mu.Unlock()
 
+	if action == "stop" || action == "down" {
+		if ctx, cancel := opCtx(); true {
+			if cs, err := d.client.Containers(ctx); err == nil {
+				for _, ctr := range cs {
+					if ctr.Project == p.Name {
+						s.markUserStop(ctr.ID, ctr.Name)
+					}
+				}
+			}
+			cancel()
+		}
+	}
+
 	s.emit.Emit(EventDockerCompose, ComposeEventDTO{Project: p.Name, Action: action, State: "running"})
 	s.wg.Add(1)
 	go func() {

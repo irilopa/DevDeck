@@ -4,7 +4,9 @@ platform: linux
 version: ${VERSION}
 section: devel
 priority: optional
-maintainer: DevDeck <noreply@example.invalid>
+license: MIT
+maintainer: Iván López <ivanrilopa22@proton.me>
+homepage: https://github.com/ivan/devdeck
 description: |
   Panel de escritorio para gestionar Docker y monitorizar el sistema
   (CPU, memoria, disco y red) desde una sola ventana.
@@ -24,4 +26,10 @@ contents:
     file_info: { mode: 0644 }
   - src: packaging/devdeck-512.png
     dst: /usr/share/icons/hicolor/512x512/apps/devdeck.png
+    file_info: { mode: 0644 }
+  - src: packaging/devdeck.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/devdeck.svg
+    file_info: { mode: 0644 }
+  - src: LICENSE
+    dst: /usr/share/doc/devdeck/copyright
     file_info: { mode: 0644 }

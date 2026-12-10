@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -44,18 +45,21 @@ type Config struct {
 	MinimizeToTray  bool       `json:"minimize_to_tray"`
 	PublicIPEnabled bool       `json:"public_ip_enabled"`
 	Notifications   bool       `json:"notifications"`
+	ContainerAlerts bool       `json:"container_alerts"`
+	IgnoredMounts   string     `json:"ignored_mounts,omitempty"`
 }
 
 // Default devuelve la configuración inicial. El tema oscuro es el predeterminado.
 func Default() Config {
 	return Config{
-		Version:        1,
-		Theme:          ThemeDark,
-		RefreshSeconds: 2,
-		Thresholds:     Thresholds{CPU: 90, RAM: 90, Disk: 90},
-		Window:         Window{Width: 1100, Height: 700},
-		LastTab:        "dashboard",
-		Notifications:  true,
+		Version:         1,
+		Theme:           ThemeDark,
+		RefreshSeconds:  2,
+		Thresholds:      Thresholds{CPU: 90, RAM: 90, Disk: 90},
+		Window:          Window{Width: 1100, Height: 700},
+		LastTab:         "dashboard",
+		Notifications:   true,
+		ContainerAlerts: true,
 	}
 }
 
@@ -78,6 +82,44 @@ func (c *Config) Normalize() {
 	if c.LastTab == "" {
 		c.LastTab = d.LastTab
 	}
+	c.IgnoredMounts = normalizeMounts(c.IgnoredMounts)
+}
+
+// IsMountIgnored indica si un punto de montaje está en la lista de exclusión de alertas.
+func (c Config) IsMountIgnored(mount string) bool {
+	if c.IgnoredMounts == "" || mount == "" {
+		return false
+	}
+	cleanMount := filepath.Clean(mount)
+	for _, item := range strings.Split(c.IgnoredMounts, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if filepath.Clean(item) == cleanMount {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeMounts(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == ';' }) {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
+		}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func clamp(v, lo, hi int) int { return min(max(v, lo), hi) }
@@ -118,7 +160,9 @@ func (s *Store) Load() (Config, error) {
 		return cfg, fmt.Errorf("leer %s: %w", s.path, err)
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return Default(), fmt.Errorf("fichero de configuración inválido %s: %w", s.path, err)
+		bak := s.path + ".bak"
+		_ = os.WriteFile(bak, data, 0o600)
+		return Default(), fmt.Errorf("fichero de configuración inválido %s (copia guardada en %s): %w", s.path, bak, err)
 	}
 	cfg.Normalize()
 	return cfg, nil
@@ -128,7 +172,7 @@ func (s *Store) Load() (Config, error) {
 // truncado si la aplicación muere a mitad de escritura.
 func (s *Store) Save(cfg Config) error {
 	cfg.Normalize()
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return fmt.Errorf("crear directorio de configuración: %w", err)
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
@@ -140,6 +184,7 @@ func (s *Store) Save(cfg Config) error {
 		return fmt.Errorf("crear temporal: %w", err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
+	_ = tmp.Chmod(0o600)
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("escribir temporal: %w", err)

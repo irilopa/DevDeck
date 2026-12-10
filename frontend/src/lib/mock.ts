@@ -16,6 +16,8 @@ const walk = (v: number, step: number, lo = 0, hi = 100) =>
 
 const NAMES = ['brave', 'code', 'gnome-shell', 'Xwayland', 'dockerd', 'postgres', 'node', 'pipewire', 'firefox', 'slack', 'containerd', 'bun']
 
+const searchParams = () => new URLSearchParams(typeof location !== 'undefined' ? location.search : '')
+
 export function createMock(intervalSec = 2) {
   let cpu = 28
   let mem = 36
@@ -69,7 +71,7 @@ export function createMock(intervalSec = 2) {
   // Precarga historial para que la gráfica no empiece vacía en dev.
   for (let i = 0; i < 90; i++) tick()
 
-  const state: AppState = { theme: 'dark', refreshSeconds: intervalSec, lastTab: 'dashboard', version: 'dev', publicIpEnabled: false, servicesEnabled: new URLSearchParams(location.search).get('os') !== 'windows' }
+  const state: AppState = { theme: 'dark', refreshSeconds: intervalSec, lastTab: 'dashboard', version: 'dev', publicIpEnabled: false, servicesEnabled: searchParams().get('os') !== 'windows' }
   return { tick, state, killed: new Set<number>() }
 }
 
@@ -89,7 +91,7 @@ type DockerEvents = {
 }
 
 export function createDockerMock() {
-  const mode = new URLSearchParams(location.search).get('docker') ?? 'ok'
+  const mode = searchParams().get('docker') ?? 'ok'
   const subs: { [K in keyof DockerEvents]: Set<(v: DockerEvents[K]) => void> } = {
     status: new Set(), containers: new Set(), stats: new Set(), logs: new Set(), logsEnd: new Set(),
     changed: new Set(), pull: new Set(), compose: new Set(),
@@ -234,6 +236,12 @@ export function createDockerMock() {
         state: c.state, health: c.status.includes('(healthy)') ? 'healthy' : '',
         exitCode: c.state === 'exited' ? (failed ? 1 : 0) : null,
         restartCount: failed ? 3 : 0, oomKilled: false, error: '',
+        startedAt: new Date(Date.now() - 7200_000).toISOString(),
+        finishedAt: c.state === 'exited' ? new Date(Date.now() - 360_000).toISOString() : '',
+        command: 'docker-entrypoint.sh ' + c.name,
+        healthLog: failed ? [{ exitCode: 1, output: 'connection refused on 127.0.0.1' }] : [],
+        mounts: c.project ? [{ source: `${c.project}_data`, destination: '/var/lib/data', type: 'volume', rw: true }] : [],
+        networks: [{ network: c.project ? `${c.project}_default` : 'bridge', ipv4: '172.18.0.2', ipv6: '' }],
       }
     },
     emitLog: (stream: string, lines: LogLine[]) => emit('logs', { stream, lines }),
@@ -324,7 +332,7 @@ export function createDockerMock() {
 type NetEvents = { snapshot: NetSnapshot; sockets: NetSockets; error: string }
 
 export function createNetMock() {
-  const mode = new URLSearchParams(location.search).get('net') ?? 'ok'
+  const mode = searchParams().get('net') ?? 'ok'
   const subs: { [K in keyof NetEvents]: Set<(v: NetEvents[K]) => void> } = { snapshot: new Set(), sockets: new Set(), error: new Set() }
   const emit = <K extends keyof NetEvents>(k: K, v: NetEvents[K]) => subs[k].forEach((cb) => cb(v))
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -434,7 +442,7 @@ export function createServicesMock(sink: LogSink) {
     mk('dbus.service', 'D-Bus User Message Bus', 'active', 'running', 'static'),
   ]
   const lists = { system, user }
-  const alertMode = new URLSearchParams(location.search).get('alerts')
+  const alertMode = searchParams().get('alerts')
   const history: AlertRecord[] = alertMode === 'demo'
     ? [{ key: 'disk:/', label: 'Disco /', value: 94, threshold: 90, at: Date.now() - 3_600_000, critical: false }]
     : []
@@ -463,11 +471,16 @@ export function createServicesMock(sink: LogSink) {
       return id
     },
     env: (): EnvVar[] => [
-      { name: 'EDITOR', value: 'code --wait', secret: false }, { name: 'GITHUB_TOKEN', value: 'ghp_exampleexampleexample1234', secret: true },
+      { name: 'EDITOR', value: 'code --wait', secret: false }, { name: 'GITHUB_TOKEN', value: '', secret: true },
       { name: 'HOME', value: '/home/usuario', secret: false }, { name: 'LANG', value: 'es_ES.UTF-8', secret: false },
       { name: 'PATH', value: '/home/usuario/.bun/bin:/home/usuario/go/bin:/usr/local/bin:/usr/bin:/bin', secret: false },
-      { name: 'SSH_AUTH_SOCK', value: '/run/user/1000/keyring/ssh', secret: true }, { name: 'SHELL', value: '/bin/bash', secret: false },
+      { name: 'SSH_AUTH_SOCK', value: '', secret: true }, { name: 'SHELL', value: '/bin/bash', secret: false },
     ],
+    revealEnv: (name: string): string => {
+      const secrets: Record<string, string> = { GITHUB_TOKEN: 'ghp_exampleexampleexample1234', SSH_AUTH_SOCK: '/run/user/1000/keyring/ssh' }
+      if (name in secrets) return secrets[name]
+      throw new Error(`variable ${name} no encontrada`)
+    },
     tools: (): ToolVersion[] => [
       { name: 'Git', version: 'git version 2.50.1', path: '/usr/bin/git', found: true }, { name: 'Go', version: 'go version go1.27.4 linux/amd64', path: '/home/usuario/sdk/go/bin/go', found: true },
       { name: 'Node.js', version: '', path: '', found: false }, { name: 'Bun', version: '1.4.5', path: '/home/usuario/.bun/bin/bun', found: true },
@@ -476,7 +489,9 @@ export function createServicesMock(sink: LogSink) {
     ],
     settings: (st: AppState): Settings => ({
       theme: st.theme, refreshSeconds: st.refreshSeconds, cpu: 90, ram: 90, disk: 90, minimizeToTray: false, notifications: true,
-      publicIpEnabled: st.publicIpEnabled, trayAvailable: new URLSearchParams(location.search).get('tray') !== 'no', configPath: '~/.config/devdeck/config.json',
+      containerAlerts: true, ignoredMounts: '',
+      publicIpEnabled: st.publicIpEnabled, trayAvailable: searchParams().get('tray') !== 'no',
+      configPath: '~/.config/devdeck/config.json', logPath: '~/.local/state/devdeck/devdeck.log', version: st.version,
     }),
     save(st: AppState, x: Settings): Settings {
       if (x.refreshSeconds < 1 || x.refreshSeconds > 10) throw new Error('el intervalo debe estar entre 1 y 10 segundos')
@@ -484,6 +499,7 @@ export function createServicesMock(sink: LogSink) {
       return x
     },
     alertHistory: () => [...history],
+    clearAlertHistory: () => { history.length = 0 },
     onAlert(cb: (a: AlertEvent) => void) {
       if (alertMode === 'empty') return () => {}
       // Demostración: una alerta a los 6 s de abrir la interfaz.

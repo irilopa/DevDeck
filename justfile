@@ -14,7 +14,7 @@ dev:
 
 # Binario de producción en build/bin/devdeck
 build:
-    wails build -tags {{tags}} -skipbindings
+    wails build -tags {{tags}} -ldflags "-X main.version={{version}}" -skipbindings
 
 run: build
     ./build/bin/devdeck
@@ -32,7 +32,7 @@ version := "1.0.0"
 
 # Binario Windows (compilación cruzada desde Linux; no necesita CGO)
 build-windows:
-    wails build -platform windows/amd64 -skipbindings -o devdeck.exe
+    wails build -platform windows/amd64 -ldflags "-X main.version={{version}}" -skipbindings -o devdeck.exe
 
 # Paquete .deb en dist/
 deb: build

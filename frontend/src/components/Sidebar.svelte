@@ -9,9 +9,18 @@
 
 <aside class="side">
   <div class="brand">
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-      <rect x="1" y="1" width="26" height="26" rx="7" fill="none" stroke="var(--control-accent)" stroke-width="1.6" />
-      <path d="M6 18l4-5 3 3 4-7 5 6" fill="none" stroke="var(--control-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="brand-pulse" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="var(--series-cpu)" />
+          <stop offset="100%" stop-color="var(--ok)" />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="3" width="58" height="58" rx="15" fill="var(--surface)" stroke="var(--outline-strong)" stroke-width="2.4" />
+      <path d="M32 13L48 22L32 31L16 22Z" fill="var(--surface-raised)" stroke="var(--outline-input)" stroke-width="2" stroke-linejoin="round" />
+      <path d="M16 30L32 39L48 30" fill="none" stroke="var(--outline-input)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M16 38L32 47L48 38" fill="none" stroke="var(--outline-strong)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M8 34H15L19 30.5L22.5 43.5L26 22.5L29.5 37L32 39.5L35.5 37L39 23.5L42.5 42.5L46 31L49.5 34H56" fill="none" stroke="url(#brand-pulse)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
     <span class="name">{t('app')}</span>
     <span class="current-label caption" aria-hidden="true">{t(`tab.${active}` as Key)}</span>

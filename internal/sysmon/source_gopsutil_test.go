@@ -2,6 +2,8 @@ package sysmon
 
 import (
 	"context"
+	"errors"
+	"os"
 	"testing"
 	"time"
 )
@@ -12,6 +14,9 @@ func TestGopsutilSourceSmoke(t *testing.T) {
 	m := NewMonitor(NewGopsutilSource())
 	ctx := context.Background()
 	if _, err := m.Sample(ctx); err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			t.Skipf("entorno restringido sin acceso completo a /proc: %v", err)
+		}
 		t.Fatalf("primera muestra: %v", err)
 	}
 	time.Sleep(700 * time.Millisecond)

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -72,15 +72,21 @@ func (s *Service) EnableDocker(c dockerx.Client, p Platform) {
 	s.starters["docker"] = s.dockerLoop
 }
 
-func dockerHost() string {
-	if h := os.Getenv("DOCKER_HOST"); h != "" {
-		return h
+type hostProvider interface{ Host() string }
+
+func (s *Service) dockerHost() string {
+	if s.docker != nil {
+		if hp, ok := s.docker.client.(hostProvider); ok {
+			if h := hp.Host(); h != "" {
+				return h
+			}
+		}
 	}
-	return "unix:///var/run/docker.sock"
+	return dockerx.ResolveHost()
 }
 
 func (s *Service) emitStatus(code dockerx.StatusCode, detail string) {
-	s.emit.Emit(EventDockerStatus, DockerStatusDTO{Code: string(code), Detail: detail, Host: dockerHost()})
+	s.emit.Emit(EventDockerStatus, DockerStatusDTO{Code: string(code), Detail: detail, Host: s.dockerHost()})
 }
 
 // dockerLoop vive mientras la pestaña Docker es visible. Mientras el daemon no
@@ -232,7 +238,7 @@ func (b *Bridge) DiagnoseContainer(id string) (ContainerDiagnosisDTO, error) {
 	ctx, cancel := context.WithTimeout(root, 10*time.Second)
 	defer cancel()
 	result, err := client.Diagnose(ctx, id)
-	return ContainerDiagnosisDTO(result), err
+	return toContainerDiagnosisDTO(result), err
 }
 
 // ContainerAction ejecuta start, stop, restart, pause, unpause o remove.
@@ -249,6 +255,9 @@ func (b *Bridge) ContainerAction(id, action string) error {
 	if !dockerx.ValidID(id) {
 		return fmt.Errorf("identificador de contenedor no válido: %q", id)
 	}
+	if a == dockerx.ActStop || a == dockerx.ActRemove {
+		b.s.markUserStop(id)
+	}
 	// stop y restart pueden tardar hasta el tiempo de gracia (10 s por defecto) más el arranque.
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -257,6 +266,25 @@ func (b *Bridge) ContainerAction(id, action string) error {
 	}
 	b.DockerRefresh()
 	return nil
+}
+
+type containerShellProber interface {
+	ProbeShell(ctx context.Context, id string) string
+}
+
+func terminalArgv(goos, id string, probe func() string) []string {
+	if goos == "windows" {
+		shell := "sh"
+		if probe != nil {
+			if s := probe(); s == "bash" || s == "sh" {
+				shell = s
+			}
+		}
+		return []string{"docker", "exec", "-it", id, shell}
+	}
+	// El script de sh es una constante: no incluye ningún dato del usuario.
+	const pick = `command -v bash >/dev/null 2>&1 && exec bash || exec sh`
+	return []string{"docker", "exec", "-it", id, "sh", "-c", pick}
 }
 
 // OpenTerminal abre `docker exec -it` en el emulador de terminal del sistema,
@@ -269,9 +297,15 @@ func (b *Bridge) OpenTerminal(id string) error {
 	if !dockerx.ValidID(id) {
 		return fmt.Errorf("identificador de contenedor no válido: %q", id)
 	}
-	// El script de sh es una constante: no incluye ningún dato del usuario.
-	const pick = `command -v bash >/dev/null 2>&1 && exec bash || exec sh`
-	return d.plat.OpenTerminal([]string{"docker", "exec", "-it", id, "sh", "-c", pick})
+	var probe func() string
+	if sp, ok := d.client.(containerShellProber); ok {
+		probe = func() string {
+			ctx, cancel := context.WithTimeout(b.s.rootCtx(), 2*time.Second)
+			defer cancel()
+			return sp.ProbeShell(ctx, id)
+		}
+	}
+	return d.plat.OpenTerminal(terminalArgv(runtime.GOOS, id, probe))
 }
 
 func (b *Bridge) CopyText(text string) error {

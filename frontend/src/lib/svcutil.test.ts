@@ -39,3 +39,28 @@ test('shortName y maskValue', () => {
   expect(maskValue('abc')).toBe('•••')
   expect(maskValue('x'.repeat(50))).toHaveLength(12) // no revela la longitud real
 })
+
+import { createDockerMock, createMock, createServicesMock } from './mock'
+
+describe('mock de entorno, diagnóstico y alertas', () => {
+  test('oculta secretos en env() y los revela bajo demanda con revealEnv()', () => {
+    const dk = createDockerMock()
+    const sv = createServicesMock(dk)
+    const token = sv.env().find((v) => v.name === 'GITHUB_TOKEN')
+    expect(token?.secret).toBe(true)
+    expect(token?.value).toBe('')
+    expect(sv.revealEnv('GITHUB_TOKEN')).toContain('ghp_')
+    expect(() => sv.revealEnv('NO_EXISTE')).toThrow()
+  })
+
+  test('diagnose devuelve información extendida y clearAlertHistory vacía alertas', () => {
+    const m = createMock()
+    const dk = createDockerMock()
+    const sv = createServicesMock(dk)
+    const settings = sv.settings(m.state)
+    expect(settings.containerAlerts).toBe(true)
+    expect(settings.logPath).toContain('devdeck.log')
+    sv.clearAlertHistory()
+    expect(sv.alertHistory()).toEqual([])
+  })
+})

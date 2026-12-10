@@ -10,5 +10,12 @@
   "frontend:dev:watcher": "bun run dev",
   "frontend:dev:serverUrl": "auto",
   "wailsjsdir": "./frontend/src/lib",
-  "author": { "name": "DevDeck" }
+  "author": { "name": "DevDeck" },
+  "info": {
+    "companyName": "DevDeck",
+    "productName": "DevDeck",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright (c) 2026 Iván López",
+    "comments": "Panel de escritorio para gestionar Docker y monitorizar el sistema"
+  }
 }

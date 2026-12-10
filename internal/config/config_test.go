@@ -60,7 +60,8 @@ func TestLoadMissingReturnsDefault(t *testing.T) {
 
 func TestLoadCorruptReturnsDefaultAndError(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
-	if err := os.WriteFile(p, []byte("{no es json"), 0o600); err != nil {
+	raw := []byte("{no es json")
+	if err := os.WriteFile(p, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got, err := NewStore(p).Load()
@@ -69,6 +70,22 @@ func TestLoadCorruptReturnsDefaultAndError(t *testing.T) {
 	}
 	if got != Default() {
 		t.Fatalf("debe devolver valores por defecto, got %+v", got)
+	}
+	bak, berr := os.ReadFile(p + ".bak")
+	if berr != nil || string(bak) != string(raw) {
+		t.Fatalf("debe crear copia .bak con el contenido corrupto: %q %v", bak, berr)
+	}
+}
+
+func TestIgnoredMountsNormalizeAndMatch(t *testing.T) {
+	c := Default()
+	c.IgnoredMounts = " /boot/efi , /mnt/backup/ ; /boot/efi \n /media/nas "
+	c.Normalize()
+	if c.IgnoredMounts != "/boot/efi, /mnt/backup/, /media/nas" {
+		t.Fatalf("normalizado inesperado: %q", c.IgnoredMounts)
+	}
+	if !c.IsMountIgnored("/boot/efi") || !c.IsMountIgnored("/mnt/backup") || c.IsMountIgnored("/") {
+		t.Fatalf("coincidencia de montajes incorrecta para %q", c.IgnoredMounts)
 	}
 }
 

@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/ivan/devdeck/internal/devenv"
 )
 
 // ComposeProject se deduce de las etiquetas que Compose pone a sus contenedores.
@@ -165,7 +167,7 @@ func (e *ExecCompose) cmd(ctx context.Context, p ComposeProject, args []string) 
 	}
 	mk := e.command
 	if mk == nil {
-		path, err := exec.LookPath(bin)
+		path, err := devenv.LookPath(bin)
 		if err != nil {
 			return nil, errors.New("no se encontró el comando «docker»: instala docker-ce-cli y el plugin docker-compose-plugin")
 		}

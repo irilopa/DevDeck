@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"syscall"
 
 	gnet "github.com/shirou/gopsutil/v4/net"
@@ -12,11 +13,14 @@ import (
 )
 
 // GopsutilSource lee de /proc y del kernel mediante gopsutil.
-type GopsutilSource struct{}
+type GopsutilSource struct {
+	mu    sync.Mutex
+	names map[int32]string
+}
 
-func NewGopsutilSource() *GopsutilSource { return &GopsutilSource{} }
+func NewGopsutilSource() *GopsutilSource { return &GopsutilSource{names: map[int32]string{}} }
 
-func (GopsutilSource) Counters(ctx context.Context) ([]Counter, error) {
+func (*GopsutilSource) Counters(ctx context.Context) ([]Counter, error) {
 	st, err := gnet.IOCountersWithContext(ctx, true)
 	if err != nil {
 		return nil, fmt.Errorf("contadores de red: %w", err)
@@ -28,7 +32,7 @@ func (GopsutilSource) Counters(ctx context.Context) ([]Counter, error) {
 	return out, nil
 }
 
-func (GopsutilSource) Interfaces() ([]Iface, error) {
+func (*GopsutilSource) Interfaces() ([]Iface, error) {
 	list, err := net.Interfaces()
 	if err != nil {
 		return nil, fmt.Errorf("listar interfaces: %w", err)
@@ -46,24 +50,32 @@ func (GopsutilSource) Interfaces() ([]Iface, error) {
 	return out, nil
 }
 
-func (GopsutilSource) Sockets(ctx context.Context) ([]Socket, error) {
+func (g *GopsutilSource) Sockets(ctx context.Context) ([]Socket, error) {
 	conns, err := gnet.ConnectionsWithContext(ctx, "inet")
 	if err != nil {
 		return nil, fmt.Errorf("listar sockets: %w", err)
 	}
-	names := map[int32]string{}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.names == nil {
+		g.names = map[int32]string{}
+	}
+	seen := make(map[int32]struct{}, 64)
 	name := func(pid int32) string {
 		if pid <= 0 {
 			return ""
 		}
-		if n, ok := names[pid]; ok {
+		seen[pid] = struct{}{}
+		if n, ok := g.names[pid]; ok && n != "" {
 			return n
 		}
 		n := ""
 		if p, err := process.NewProcessWithContext(ctx, pid); err == nil {
 			n, _ = p.NameWithContext(ctx)
 		}
-		names[pid] = n
+		if n != "" {
+			g.names[pid] = n
+		}
 		return n
 	}
 	out := make([]Socket, 0, len(conns))
@@ -83,6 +95,11 @@ func (GopsutilSource) Sockets(ctx context.Context) ([]Socket, error) {
 		}
 		out = append(out, Socket{Proto: proto, LocalAddr: c.Laddr.IP, LocalPort: c.Laddr.Port, RemoteAddr: c.Raddr.IP, RemotePort: c.Raddr.Port,
 			State: state, PID: c.Pid, Process: name(c.Pid)})
+	}
+	for pid := range g.names {
+		if _, ok := seen[pid]; !ok {
+			delete(g.names, pid)
+		}
 	}
 	return out, nil
 }

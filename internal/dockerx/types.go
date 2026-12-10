@@ -24,6 +24,24 @@ type Container struct {
 	ConfigFiles []string
 }
 
+type HealthCheckLog struct {
+	ExitCode int
+	Output   string
+}
+
+type MountSummary struct {
+	Source      string
+	Destination string
+	Type        string
+	RW          bool
+}
+
+type NetIPSummary struct {
+	Network string
+	IPv4    string
+	IPv6    string
+}
+
 type ContainerDiagnosis struct {
 	State        string
 	Health       string
@@ -31,6 +49,12 @@ type ContainerDiagnosis struct {
 	RestartCount int
 	OOMKilled    bool
 	Error        string
+	StartedAt    string
+	FinishedAt   string
+	Command      string
+	HealthLog    []HealthCheckLog
+	Mounts       []MountSummary
+	Networks     []NetIPSummary
 }
 
 type Stat struct {
@@ -62,9 +86,10 @@ func (a Action) Valid() bool {
 }
 
 type Event struct {
-	Type   string // container, image, network, volume…
-	Action string // start, die, stop, destroy…
-	ID     string
+	Type       string // container, image, network, volume…
+	Action     string // start, die, stop, destroy…
+	ID         string
+	Attributes map[string]string
 }
 
 type LogLine struct {

@@ -63,4 +63,42 @@ func TestDiagnoseReadsContainerState(t *testing.T) {
 			}
 		})
 	}
+	t.Run("incluye healthLog, montajes, redes y comando", func(t *testing.T) {
+		body := `{
+			"Path":"/usr/local/bin/docker-entrypoint.sh",
+			"Args":["postgres"],
+			"RestartCount":2,
+			"State":{
+				"Status":"running",
+				"StartedAt":"2026-12-10T08:00:00Z",
+				"Health":{
+					"Status":"unhealthy",
+					"Log":[{"ExitCode":1,"Output":"pg_isready: sin respuesta\n"}]
+				}
+			},
+			"Mounts":[{"Type":"volume","Name":"pgdata","Destination":"/var/lib/postgresql/data","RW":true}],
+			"NetworkSettings":{"Networks":{"app_default":{"IPAddress":"172.18.0.3"}}}
+		}`
+		transport := diagnoseTransport(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+		})
+		cli, err := client.NewClientWithOpts(client.WithHost("tcp://localhost:2375"), client.WithVersion("1.41"), client.WithHTTPClient(&http.Client{Transport: transport}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cli.Close() })
+		got, err := (&SDK{cli: cli}).Diagnose(t.Context(), "test-id")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Command != "/usr/local/bin/docker-entrypoint.sh postgres" || got.StartedAt != "2026-12-10T08:00:00Z" {
+			t.Fatalf("comando/inicio inesperados: %+v", got)
+		}
+		if len(got.HealthLog) != 1 || got.HealthLog[0].ExitCode != 1 || got.HealthLog[0].Output != "pg_isready: sin respuesta" {
+			t.Fatalf("healthLog inesperado: %+v", got.HealthLog)
+		}
+		if len(got.Mounts) != 1 || got.Mounts[0].Source != "pgdata" || len(got.Networks) != 1 || got.Networks[0].IPv4 != "172.18.0.3" {
+			t.Fatalf("mounts/networks inesperados: %+v %+v", got.Mounts, got.Networks)
+		}
+	})
 }

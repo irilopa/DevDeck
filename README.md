@@ -7,11 +7,11 @@ Panel de escritorio para gestionar **Docker** y **monitorizar el sistema** (CPU,
 | Pestaña | Contenido |
 |---|---|
 | **Dashboard** | CPU total y por núcleo, memoria (con caché), swap, discos, carga, tiempo encendido y top 10 de procesos. Terminar procesos con SIGTERM y, si no responden, SIGKILL con confirmación. |
-| **Docker** | Contenedores (estado, CPU/RAM en vivo, iniciar/parar/reiniciar/eliminar, terminal, registros en directo y diagnóstico), imágenes (descarga con progreso, prune), volúmenes, redes y proyectos Compose. |
-| **Red** | Tráfico por interfaz con gráficas, puertos en escucha (con aviso si están expuestos), conexiones activas, ping, DNS, comprobación de puerto TCP e IP pública (opcional). |
-| **Servicios** | Servicios de systemd del sistema y del usuario (iniciar/parar/reiniciar/activar en el arranque, con polkit), registro con `journalctl`, variables de entorno (secretos ocultos) y versiones de herramientas de desarrollo. |
-| **Alertas** | Historial local de los últimos 100 avisos de CPU, memoria y disco, con hora, valor y umbral. |
-| **Ajustes** | Tema, intervalo de actualización, umbrales de alerta, bandeja del sistema, IP pública. |
+| **Docker** | Contenedores (estado, CPU/RAM en vivo, iniciar/parar/reiniciar/eliminar, terminal, registros en directo y diagnóstico extendido con montajes, red y salidas de *healthcheck*), imágenes (descarga con progreso, prune), volúmenes, redes y proyectos Compose. Autodescubrimiento de contextos Docker, Docker Rootless, Docker Desktop y Podman. |
+| **Red** | Tráfico por interfaz con gráficas, puertos en escucha (con aviso si están expuestos), conexiones activas, ping (Linux y Windows), DNS, comprobación de puerto TCP e IP pública (opcional). |
+| **Servicios** | Servicios de systemd del sistema y del usuario (iniciar/parar/reiniciar/activar en el arranque, con polkit), registro con `journalctl`, variables de entorno (secretos protegidos bajo demanda) y versiones de herramientas de desarrollo (con `PATH` enriquecido para sesiones gráficas). |
+| **Alertas** | Historial local de los últimos 100 avisos de CPU, memoria, disco y caídas inesperadas de contenedores (con opción de borrado y exclusión de puntos de montaje). |
+| **Ajustes** | Tema, intervalo de actualización, umbrales de alerta, exclusión de montajes, bandeja del sistema, IP pública e informe de diagnóstico. |
 
 Atajos: **Ctrl+F** busca en la pestaña actual, **F5** actualiza, **Ctrl+Q** sale.
 
@@ -47,20 +47,24 @@ just build-windows
 
 La etiqueta `webkit2_41` es necesaria porque Ubuntu 24.04+ solo incluye WebKitGTK 4.1.
 
-## Configuración
+## Configuración y registros
 
-El fichero está en `~/.config/devdeck/config.json` (o `$XDG_CONFIG_HOME/devdeck/`); en Windows, en `%AppData%\devdeck`. Se edita desde la pestaña Ajustes. Si el fichero está corrupto, DevDeck lo anota en el registro y arranca con los valores por defecto; el fichero se sobrescribe la próxima vez que se guarde algo (por ejemplo, al cerrar la ventana), así que haz una copia si quieres conservarlo.
+El fichero de configuración está en `~/.config/devdeck/config.json` (o `$XDG_CONFIG_HOME/devdeck/`); en Windows, en `%AppData%\devdeck`. Se edita desde la pestaña Ajustes. Si el fichero está corrupto, DevDeck guarda automáticamente una copia en `config.json.bak`, muestra un aviso y arranca con los valores por defecto.
+
+El registro local rotativo (máx. 2 × 2 MiB, permisos `0600`) se escribe en `~/.local/state/devdeck/devdeck.log` (`$XDG_STATE_HOME/devdeck/devdeck.log`) en Linux y en `%LocalAppData%\devdeck\logs\devdeck.log` en Windows. Desde Ajustes puedes exportar un informe de diagnóstico limpio (sin variables de entorno ni secretos).
 
 ## Seguridad y privacidad
 
 - **Sin privilegios elevados.** DevDeck nunca usa `sudo` ni se ejecuta como root. Las acciones sobre servicios del sistema las autoriza **polkit** mediante el agente de tu sesión gráfica; la contraseña no pasa por la aplicación.
 - **Sin shell.** Todos los comandos externos (`systemctl`, `journalctl`, `docker compose`, `ping`, `notify-send`…) se lanzan con argumentos separados, nunca concatenando texto. Los nombres de servicio, hosts, puertos y acciones se validan antes.
-- **Acciones destructivas** (eliminar contenedores, imágenes, volúmenes, redes, prune, parar servicios, matar procesos) piden confirmación que nombra exactamente lo afectado. `compose down` nunca borra volúmenes y el prune elimina uno a uno, sin `force`.
+- **Acciones destructivas** (eliminar contenedores, imágenes, volúmenes, redes, prune, parar servicios, matar procesos, borrar alertas) piden confirmación que nombra exactamente lo afectado. `compose down` nunca borra volúmenes y el prune elimina uno a uno, sin `force`.
+- **Secretos protegidos.** Las variables de entorno detectadas como credenciales (por nombre o por valor: URLs con contraseña, tokens de API, claves privadas, JWT) no viajan en claro al WebView salvo que pulses expresamente «Mostrar» o «Copiar».
+- **Instancia única.** Si DevDeck ya está abierto o minimizado en la bandeja, volver a abrirlo desde el menú restaura la ventana existente en lugar de lanzar otro proceso.
 - **Sin telemetría.** La única petición de red propia es la consulta de IP pública a `api.ipify.org`, **desactivada por defecto** y solo cuando la pides en la herramienta de Red.
 
 ## Alertas y bandeja
 
-Se avisa cuando CPU, memoria o un disco superan su umbral durante 3 lecturas seguidas, con histéresis de 5 puntos y como mucho un aviso cada 5 minutos por métrica. DevDeck muestra un aviso en la app, envía una notificación de escritorio y conserva las últimas 100 alertas en `alerts.json`, junto a `config.json`. El muestreo de alertas solo lee CPU, memoria y disco.
+Se avisa cuando CPU, memoria o un disco no excluido superan su umbral durante 3 lecturas seguidas, con histéresis de 5 puntos y como mucho un aviso cada 5 minutos por métrica, y opcionalmente cuando un contenedor termina con error, por falta de memoria (OOM) o pasa a `unhealthy`. DevDeck muestra un aviso en la app, envía una notificación de escritorio y conserva las últimas 100 alertas en `alerts.json`, junto a `config.json`. Cuando la ventana se oculta en la bandeja, todo el muestreo de pestañas se suspende y solo queda activa la vigilancia ligera de alertas.
 
 La bandeja usa StatusNotifierItem. En GNOME necesita la extensión *AppIndicator* (viene activada en Ubuntu). Si tu sesión no tiene bandeja, DevDeck lo detecta, desactiva «minimizar a la bandeja» y cerrar la ventana cierra la aplicación.
 

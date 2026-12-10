@@ -14,6 +14,7 @@
   let envError = $state('')
   let query = $state('')
   let shown = $state<Record<string, boolean>>({})
+  let revealed = $state<Record<string, string>>({})
 
   const visible = $derived(env?.filter((v) => !query.trim() || v.name.toLowerCase().includes(query.trim().toLowerCase())) ?? [])
 
@@ -26,11 +27,39 @@
     void loadTools()
   })
 
+  async function resolveValue(v: EnvVar): Promise<string> {
+    if (!v.secret) return v.value
+    if (v.name in revealed) return revealed[v.name]
+    const val = await backend.revealEnv(v.name)
+    revealed[v.name] = val
+    return val
+  }
+
+  async function toggleSecret(v: EnvVar) {
+    if (shown[v.name]) {
+      shown[v.name] = false
+      return
+    }
+    try {
+      await resolveValue(v)
+      shown[v.name] = true
+    } catch (e) {
+      toast(errText(e))
+    }
+  }
+
   async function copy(v: EnvVar) {
     try {
-      await backend.copyText(v.value)
+      const val = await resolveValue(v)
+      await backend.copyText(val)
       toast(t('env.copied', v.name), 2500, 'info')
     } catch (e) { toast(errText(e)) }
+  }
+
+  function displayValue(v: EnvVar): string {
+    if (!v.secret) return v.value
+    if (shown[v.name]) return revealed[v.name] ?? ''
+    return maskValue(revealed[v.name] || '••••••••••••')
   }
 </script>
 
@@ -75,10 +104,10 @@
         {#each visible as v (v.name)}
           <li class="row var">
             <span class="rname mono">{v.name}</span>
-            <span class="val mono" title={v.secret && !shown[v.name] ? t('env.secret') : v.value}>{v.secret && !shown[v.name] ? maskValue(v.value) : v.value}</span>
+            <span class="val mono" title={v.secret && !shown[v.name] ? t('env.secret') : displayValue(v)}>{displayValue(v)}</span>
             <span class="acts">
               {#if v.secret}
-                <button type="button" class="btn small" aria-pressed={!!shown[v.name]} onclick={() => (shown[v.name] = !shown[v.name])}>{shown[v.name] ? t('env.hide') : t('env.show')}</button>
+                <button type="button" class="btn small" aria-pressed={!!shown[v.name]} onclick={() => toggleSecret(v)}>{shown[v.name] ? t('env.hide') : t('env.show')}</button>
               {/if}
               <button type="button" class="icbtn" title={t('env.copy')} aria-label="{t('env.copy')}: {v.name}" onclick={() => copy(v)}><Icon name="copy" size={16} /></button>
             </span>

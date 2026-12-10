@@ -132,6 +132,20 @@ func TestNetworkRefreshForcesReading(t *testing.T) {
 	waitFor(t, "F5", func() bool { return fn.samples.Load() == 2 && fn.sockets.Load() == 2 })
 }
 
+func TestSetNetworkSubSkipsPeriodicSocketScansOnTraffic(t *testing.T) {
+	s, _, fn, _ := newNetService(t)
+	b := s.Bridge()
+	b.SetNetworkSub("traffic")
+	b.SetActiveTab("network")
+	waitFor(t, "varios snapshots de tráfico", func() bool { return fn.samples.Load() >= 3 })
+	// En Tráfico solo se lee sockets en la carga inicial (1 vez), no cada tick.
+	if got := fn.sockets.Load(); got != 1 {
+		t.Fatalf("en Tráfico no debe reescanear sockets periódicamente: got %d, want 1", got)
+	}
+	b.SetNetworkSub("ports")
+	waitFor(t, "escaneo de sockets al abrir Puertos", func() bool { return fn.sockets.Load() >= 3 })
+}
+
 func TestNetToolsDelegate(t *testing.T) {
 	s, _, _, ft := newNetService(t)
 	b := s.Bridge()

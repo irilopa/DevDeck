@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -201,9 +203,17 @@ func TestValidHostAndPort(t *testing.T) {
 }
 
 func TestPingArgs(t *testing.T) {
-	a, err := PingArgs("example.com", 4)
+	a, err := pingArgsForOS("linux", "example.com", 4)
 	if err != nil || !slices.Equal(a, []string{"-n", "-c", "4", "-W", "2", "example.com"}) {
-		t.Fatalf("%q %v", a, err)
+		t.Fatalf("linux: %q %v", a, err)
+	}
+	w, err := pingArgsForOS("windows", "example.com", 4)
+	if err != nil || !slices.Equal(w, []string{"-n", "4", "-w", "2000", "example.com"}) {
+		t.Fatalf("windows: %q %v", w, err)
+	}
+	cur, err := PingArgs("example.com", 4)
+	if err != nil || cur[len(cur)-1] != "example.com" || (runtime.GOOS == "windows") != slices.Equal(cur, w) {
+		t.Fatalf("actual (%s): %q %v", runtime.GOOS, cur, err)
 	}
 	for _, c := range []int{0, 11, -3} {
 		if _, err := PingArgs("example.com", c); err == nil {
@@ -214,6 +224,27 @@ func TestPingArgs(t *testing.T) {
 		t.Error("un host con forma de opción debe rechazarse")
 	}
 }
+
+const pingWinEN = `
+Pinging example.com [93.184.216.34] with 32 bytes of data:
+Reply from 93.184.216.34: bytes=32 time=11ms TTL=56
+
+Ping statistics for 93.184.216.34:
+    Packets: Sent = 4, Received = 3, Lost = 1 (25% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 11ms, Maximum = 14ms, Average = 12ms
+`
+
+const pingWinES = `
+Haciendo ping a example.com [93.184.216.34] con 32 bytes de datos:
+Respuesta desde 93.184.216.34: bytes=32 tiempo=11ms TTL=56
+
+Estadísticas de ping para 93.184.216.34:
+    Paquetes: enviados = 4, recibidos = 3, perdidos = 1
+    (25% perdidos),
+Tiempos aproximados de ida y vuelta en milisegundos:
+    Mínimo = 11ms, Máximo = 14ms, Media = 12ms
+`
 
 const pingOK = `PING example.com (93.184.216.34) 56(84) bytes of data.
 64 bytes from 93.184.216.34: icmp_seq=1 ttl=56 time=11.2 ms
@@ -234,6 +265,12 @@ func TestParsePing(t *testing.T) {
 	}
 	if _, ok := ParsePing("ping: nombre.malo: Name or service not known"); ok {
 		t.Fatal("sin resumen no hay resultado")
+	}
+	for name, sample := range map[string]string{"win-en": pingWinEN, "win-es": pingWinES} {
+		wr, ok := ParsePing(sample)
+		if !ok || wr.Sent != 4 || wr.Received != 3 || wr.LossPct != 25 || wr.MinMs != 11 || wr.MaxMs != 14 || wr.AvgMs != 12 {
+			t.Fatalf("%s: %+v %v", name, wr, ok)
+		}
 	}
 }
 
@@ -417,6 +454,9 @@ func TestGopsutilSourceSmoke(t *testing.T) {
 	src := NewGopsutilSource()
 	ctx := context.Background()
 	c, err := src.Counters(ctx)
+	if errors.Is(err, os.ErrPermission) {
+		t.Skipf("entorno restringido sin acceso a /proc/net: %v", err)
+	}
 	if err != nil || len(c) == 0 {
 		t.Fatalf("contadores: %v %v", c, err)
 	}
@@ -432,6 +472,9 @@ func TestGopsutilSourceSmoke(t *testing.T) {
 	port := uint32(ln.Addr().(*net.TCPAddr).Port)
 	rep, err := NewMonitor(src).Sockets(ctx)
 	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			t.Skipf("entorno restringido sin acceso a sockets en /proc: %v", err)
+		}
 		t.Fatal(err)
 	}
 	for _, l := range rep.Listening {

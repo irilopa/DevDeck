@@ -1,11 +1,37 @@
 <script lang="ts">
+  import { confirmDialog } from '../lib/confirm.svelte'
   import { percent } from '../lib/format'
   import { t } from '../lib/i18n'
+  import { errText } from '../lib/resource.svelte'
+  import { backend } from '../lib/session'
+  import { toast } from '../lib/toast.svelte'
   import type { AlertRecord } from '../lib/types'
   import Icon from './Icon.svelte'
 
-  let { records, error }: { records: AlertRecord[] | null; error: boolean } = $props()
+  let { records, error, oncleared }: { records: AlertRecord[] | null; error: boolean; oncleared?: () => void } = $props()
+  let clearing = $state(false)
   const date = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' })
+
+  async function clearAll() {
+    if (!records?.length || clearing) return
+    const sure = await confirmDialog({
+      title: t('alerts.clear.title'),
+      message: t('alerts.clear.msg', records.length),
+      confirmLabel: t('alerts.clear'),
+      danger: true,
+    })
+    if (!sure) return
+    clearing = true
+    try {
+      await backend.clearAlertHistory()
+      oncleared?.()
+      toast(t('alerts.cleared'), 2500, 'info')
+    } catch (e) {
+      toast(t('alerts.clear.failed', errText(e)))
+    } finally {
+      clearing = false
+    }
+  }
 </script>
 
 <header class="page-heading">
@@ -13,6 +39,11 @@
     <h1>{t('alerts.title')}</h1>
     <p class="muted">{t('alerts.hint')}</p>
   </div>
+  {#if records?.length}
+    <button type="button" class="btn" disabled={clearing} onclick={clearAll}>
+      <Icon name="clear" size={16} />{t('alerts.clear')}
+    </button>
+  {/if}
 </header>
 
 {#if error}
@@ -31,10 +62,14 @@
             <time class="caption" datetime={new Date(item.at).toISOString()}>{date.format(item.at)}</time>
           </div>
         </div>
-        <dl>
-          <div><dt class="caption">{t('alerts.reading')}</dt><dd class="num reading">{percent(item.value, 1)}</dd></div>
-          <div><dt class="caption">{t('alerts.threshold')}</dt><dd class="num">{percent(item.threshold)}</dd></div>
-        </dl>
+        {#if item.threshold > 0}
+          <dl>
+            <div><dt class="caption">{t('alerts.reading')}</dt><dd class="num reading">{percent(item.value, 1)}</dd></div>
+            <div><dt class="caption">{t('alerts.threshold')}</dt><dd class="num">{percent(item.threshold)}</dd></div>
+          </dl>
+        {:else if item.detail}
+          <p class="caption detail">{item.detail}</p>
+        {/if}
       </li>
     {/each}
   </ol>
@@ -59,4 +94,5 @@
   dl { display: flex; flex-wrap: wrap; gap: 12px 24px; }
   .reading, .severity { color: var(--severity); }
   .severity { margin-inline-end: 8px; font-weight: 650; }
+  .detail { color: var(--text-muted); max-inline-size: 48ch; }
 </style>

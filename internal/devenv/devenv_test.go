@@ -3,6 +3,8 @@ package devenv
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -90,5 +92,40 @@ func TestVersions(t *testing.T) {
 	}
 	if vs[0].Name != "Git" {
 		t.Fatal("el orden es el de la lista, no el de llegada")
+	}
+}
+
+func TestIsSecretValueAndAugmentedPath(t *testing.T) {
+	secrets := []string{
+		"postgres://app:s3cr3tPass@localhost:5432/db",
+		"ghp_1234567890abcdef1234567890",
+		"sk-proj-1234567890abcdef",
+		"AKIAIOSFODNN7EXAMPLE",
+		"-----BEGIN OPENSSH PRIVATE KEY-----",
+		"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+	}
+	for _, s := range secrets {
+		if !IsSecret("DATABASE_URL", s) {
+			t.Errorf("debería detectarse como secreto por su valor: %q", s)
+		}
+	}
+	if IsSecret("DATABASE_URL", "postgres://localhost:5432/db") {
+		t.Error("una URL sin credenciales no debe marcarse como secreto")
+	}
+
+	home := t.TempDir()
+	goBin := filepath.Join(home, "go", "bin")
+	bunBin := filepath.Join(home, ".bun", "bin")
+	nvmBin := filepath.Join(home, ".nvm", "versions", "node", "v22.14.0", "bin")
+	for _, d := range []string{goBin, bunBin, nvmBin} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aug := augmentedPath("/usr/bin:/bin", home, os.Stat, os.ReadDir, "linux")
+	for _, want := range []string{goBin, bunBin, nvmBin} {
+		if !strings.Contains(aug, want) {
+			t.Errorf("falta %q en %q", want, aug)
+		}
 	}
 }

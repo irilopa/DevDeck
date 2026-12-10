@@ -69,6 +69,7 @@ type State struct {
 	Version         string `json:"version"`
 	ServicesEnabled bool   `json:"servicesEnabled"` // systemd disponible (solo Linux)
 	PublicIPEnabled bool   `json:"publicIpEnabled"`
+	ConfigWarning   string `json:"configWarning,omitempty"`
 }
 
 // nonNil evita que Go serialice un slice nil como null, que el frontend

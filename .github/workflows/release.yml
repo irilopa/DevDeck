@@ -19,7 +19,9 @@ jobs:
       - run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
-      - run: wails build -tags webkit2_41 -skipbindings
+      - run: wails build -tags webkit2_41 -ldflags "-X main.version=${GITHUB_REF_NAME#v}" -skipbindings
+      - name: Tests Linux
+        run: go test -race ./...
       - name: Paquete .deb
         run: |
           mkdir dist
@@ -36,7 +38,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: choco install nsis -y
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
-      - run: wails build -platform windows/amd64 -skipbindings -nsis
+      - run: wails build -platform windows/amd64 -ldflags "-X main.version=${GITHUB_REF_NAME#v}" -skipbindings -nsis
+      - name: Tests Windows
+        run: go test ./...
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: build/bin/* }
 
@@ -45,6 +49,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v8
-        with: { path: out }
+        with: { path: out, merge-multiple: true }
+      - name: Generar sumas SHA-256
+        run: cd out && sha256sum * > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v3
-        with: { files: "out/**/*", generate_release_notes: true }
+        with: { files: "out/*", generate_release_notes: true }

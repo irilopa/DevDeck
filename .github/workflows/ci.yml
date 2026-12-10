@@ -29,13 +29,15 @@ jobs:
       - name: Binario
         run: wails build -tags webkit2_41 -skipbindings
 
-  windows-cross:
-    # Comprueba que el código sigue compilando para Windows (sin CGO).
-    runs-on: ubuntu-24.04
+  windows:
+    # Compila y ejecuta la suite de tests directamente en Windows real.
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with: { go-version-file: go.mod, cache: true }
       - uses: oven-sh/setup-bun@v2
       - run: cd frontend && bun install --frozen-lockfile && bun run build
-      - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet -tags "desktop,production" ./...
+      - run: go vet -tags "desktop,production" ./...
+      - run: go test ./...
+      - run: cd frontend && bun run check && bun test

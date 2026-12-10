@@ -38,6 +38,13 @@
   function stateLabel(state: string) {
     return t(`state.${state}` as Key) ?? state
   }
+
+  const fmtDate = new Intl.DateTimeFormat('es', { dateStyle: 'short', timeStyle: 'medium' })
+  function fmtTS(ts: string): string {
+    if (!ts) return ''
+    const d = new Date(ts)
+    return Number.isNaN(d.getTime()) ? ts : fmtDate.format(d)
+  }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby={titleId} onclose={close}>
@@ -60,9 +67,51 @@
         <dt class="caption">{t('diagnosis.exit')}</dt>
         <dd class:num={details.exitCode != null}>{details.exitCode ?? t('diagnosis.exit.none')}</dd>
       </div>
+      {#if details.startedAt}
+        <div><dt class="caption">{t('diagnosis.started')}</dt><dd class="num">{fmtTS(details.startedAt)}</dd></div>
+      {/if}
+      {#if details.finishedAt}
+        <div><dt class="caption">{t('diagnosis.finished')}</dt><dd class="num">{fmtTS(details.finishedAt)}</dd></div>
+      {/if}
     </dl>
     {#if details.oomKilled}<p class="oom"><Icon name="warn" size={18} />{t('diagnosis.oom')}</p>{/if}
     {#if details.error}<p class="rerr">{details.error}</p>{/if}
+    {#if details.command}
+      <div class="extra">
+        <p class="caption">{t('diagnosis.command')}</p>
+        <code class="num cmd">{details.command}</code>
+      </div>
+    {/if}
+    {#if details.networks?.length}
+      <div class="extra">
+        <p class="caption">{t('diagnosis.networks')}</p>
+        <ul class="meta num">
+          {#each details.networks as n (n.network)}
+            <li><strong>{n.network}</strong>{n.ipv4 ? ` · ${n.ipv4}` : ''}{n.ipv6 ? ` · ${n.ipv6}` : ''}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+    {#if details.mounts?.length}
+      <div class="extra">
+        <p class="caption">{t('diagnosis.mounts')}</p>
+        <ul class="meta num">
+          {#each details.mounts as m (m.destination)}
+            <li>{m.source} → {m.destination} ({m.rw ? 'rw' : 'ro'})</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+    {#if details.healthLog?.length}
+      <div class="extra">
+        <p class="caption">{t('diagnosis.healthlog')}</p>
+        <ul class="hlogs num">
+          {#each details.healthLog as h, idx (idx)}
+            <li class:bad={h.exitCode !== 0}><span>[{h.exitCode}]</span> {h.output || '–'}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
   {:else if error}
     <p class="rerr" role="alert">{error}</p>
   {:else}
@@ -89,6 +138,10 @@
   .unhealthy { color: var(--danger); }
   .oom { display: flex; align-items: center; gap: 8px; color: var(--warn); margin-block-start: 12px; }
   p.rerr { margin-block-start: 12px; overflow-wrap: anywhere; }
+  .extra { display: grid; gap: 4px; margin-block-start: 12px; }
+  .cmd { display: block; padding: 8px 10px; background: var(--surface-raised); border: 1px solid var(--outline); border-radius: var(--radius-s); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+  .meta, .hlogs { display: grid; gap: 4px; padding: 8px 10px; background: var(--surface-raised); border: 1px solid var(--outline); border-radius: var(--radius-s); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+  .hlogs li.bad span { color: var(--danger); font-weight: 650; }
   form { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; margin-block-start: 20px; }
   .logs { border-color: color-mix(in oklab, var(--control-accent) 50%, var(--outline)); }
 </style>

@@ -14,10 +14,14 @@ import (
 	"github.com/shirou/gopsutil/v4/process"
 )
 
+const diskCacheTTL = 10 * time.Second
+
 // GopsutilSource implementa Source leyendo /proc mediante gopsutil.
 type GopsutilSource struct {
-	mu    sync.Mutex
-	procs map[int32]*procEntry
+	mu      sync.Mutex
+	procs   map[int32]*procEntry
+	disks   []Disk
+	disksAt time.Time
 }
 
 type procEntry struct {
@@ -71,6 +75,15 @@ func (g *GopsutilSource) Swap(ctx context.Context) (Swap, error) {
 }
 
 func (g *GopsutilSource) Disks(ctx context.Context) ([]Disk, error) {
+	g.mu.Lock()
+	if !g.disksAt.IsZero() && time.Since(g.disksAt) < diskCacheTTL {
+		cached := make([]Disk, len(g.disks))
+		copy(cached, g.disks)
+		g.mu.Unlock()
+		return cached, nil
+	}
+	g.mu.Unlock()
+
 	parts, err := disk.PartitionsWithContext(ctx, false)
 	if err != nil {
 		return nil, err
@@ -84,7 +97,12 @@ func (g *GopsutilSource) Disks(ctx context.Context) ([]Disk, error) {
 		out = append(out, Disk{Device: p.Device, Mount: p.Mountpoint, FSType: p.Fstype,
 			Total: u.Total, Used: u.Used, UsedPercent: u.UsedPercent})
 	}
-	return FilterDisks(out), nil
+	filtered := FilterDisks(out)
+	g.mu.Lock()
+	g.disks = filtered
+	g.disksAt = time.Now()
+	g.mu.Unlock()
+	return filtered, nil
 }
 
 func (g *GopsutilSource) Load(ctx context.Context) (Load, error) {

@@ -5,6 +5,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
+	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -17,15 +20,28 @@ import (
 // SDK implementa Client sobre el daemon real. DOCKER_HOST y el resto de
 // variables estándar se respetan mediante FromEnv; la versión de API se
 // negocia para funcionar con daemons más antiguos o más nuevos que el SDK.
-type SDK struct{ cli *client.Client }
+type SDK struct {
+	cli  *client.Client
+	host string
+}
 
 func NewSDK() (*SDK, error) {
-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+	return NewSDKWithHost(ResolveHost())
+}
+
+func NewSDKWithHost(host string) (*SDK, error) {
+	opts := []client.Opt{client.FromEnv, client.WithAPIVersionNegotiation()}
+	if os.Getenv("DOCKER_HOST") == "" && host != "" {
+		opts = append(opts, client.WithHost(host))
+	}
+	cli, err := client.NewClientWithOpts(opts...)
 	if err != nil {
 		return nil, fmt.Errorf("crear cliente de Docker: %w", err)
 	}
-	return &SDK{cli: cli}, nil
+	return &SDK{cli: cli, host: host}, nil
 }
+
+func (s *SDK) Host() string { return s.host }
 
 func (s *SDK) Close() error { return s.cli.Close() }
 
@@ -64,12 +80,85 @@ func (s *SDK) Diagnose(ctx context.Context, id string) (ContainerDiagnosis, erro
 	}
 	if state.Health != nil {
 		result.Health = state.Health.Status
+		logs := state.Health.Log
+		if len(logs) > 3 {
+			logs = logs[len(logs)-3:]
+		}
+		for _, entry := range logs {
+			if entry == nil {
+				continue
+			}
+			out := strings.TrimSpace(entry.Output)
+			if len([]rune(out)) > 240 {
+				out = string([]rune(out)[:240]) + "…"
+			}
+			result.HealthLog = append(result.HealthLog, HealthCheckLog{
+				ExitCode: entry.ExitCode,
+				Output:   out,
+			})
+		}
+	}
+	if state.StartedAt != "" && !strings.HasPrefix(state.StartedAt, "0001-") {
+		result.StartedAt = state.StartedAt
+	}
+	if state.FinishedAt != "" && !strings.HasPrefix(state.FinishedAt, "0001-") {
+		result.FinishedAt = state.FinishedAt
+	}
+	if info.Path != "" || (info.Config != nil && len(info.Config.Cmd) > 0) {
+		var parts []string
+		if info.Path != "" {
+			parts = append(parts, info.Path)
+			parts = append(parts, info.Args...)
+		} else if info.Config != nil {
+			parts = append(parts, info.Config.Entrypoint...)
+			parts = append(parts, info.Config.Cmd...)
+		}
+		result.Command = strings.Join(parts, " ")
+	}
+	for _, m := range info.Mounts {
+		src := m.Source
+		if src == "" {
+			src = m.Name
+		}
+		result.Mounts = append(result.Mounts, MountSummary{
+			Source:      src,
+			Destination: m.Destination,
+			Type:        string(m.Type),
+			RW:          m.RW,
+		})
+	}
+	if info.NetworkSettings != nil {
+		for name, ep := range info.NetworkSettings.Networks {
+			if ep == nil {
+				continue
+			}
+			result.Networks = append(result.Networks, NetIPSummary{
+				Network: name,
+				IPv4:    ep.IPAddress,
+				IPv6:    ep.GlobalIPv6Address,
+			})
+		}
+		sort.Slice(result.Networks, func(i, j int) bool { return result.Networks[i].Network < result.Networks[j].Network })
 	}
 	switch state.Status {
 	case container.StateExited, container.StateDead, container.StateRestarting:
 		result.ExitCode = &state.ExitCode
 	}
 	return result, nil
+}
+
+// ProbeShell devuelve "bash" si el contenedor dispone de /bin/bash o /usr/bin/bash,
+// y "sh" en caso contrario. Se usa en Windows para abrir el terminal sin operadores de shell.
+func (s *SDK) ProbeShell(ctx context.Context, id string) string {
+	if !ValidID(id) {
+		return "sh"
+	}
+	for _, p := range []string{"/bin/bash", "/usr/bin/bash"} {
+		if _, err := s.cli.ContainerStatPath(ctx, id, p); err == nil {
+			return "bash"
+		}
+	}
+	return "sh"
 }
 
 func (s *SDK) Do(ctx context.Context, id string, a Action) error {
@@ -118,7 +207,7 @@ func (s *SDK) Events(ctx context.Context) (<-chan Event, <-chan error) {
 		defer close(out)
 		for m := range msgs {
 			select {
-			case out <- Event{Type: string(m.Type), Action: string(m.Action), ID: m.Actor.ID}:
+			case out <- Event{Type: string(m.Type), Action: string(m.Action), ID: m.Actor.ID, Attributes: maps.Clone(m.Actor.Attributes)}:
 			case <-ctx.Done():
 				return
 			}

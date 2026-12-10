@@ -74,3 +74,17 @@ func (ss *streamSet) stop(id string) bool {
 	}
 	return ok
 }
+
+// stopAll cancela todos los flujos abiertos de este conjunto.
+func (ss *streamSet) stopAll() {
+	ss.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(ss.live))
+	for id, c := range ss.live {
+		cancels = append(cancels, c)
+		delete(ss.live, id)
+	}
+	ss.mu.Unlock()
+	for _, c := range cancels {
+		c()
+	}
+}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/ivan/devdeck/internal/config"
@@ -31,16 +32,30 @@ type NetTools interface {
 }
 
 type netState struct {
-	mon       NetSampler
-	tools     NetTools
-	sockEvery time.Duration
-	refresh   chan struct{}
+	mon         NetSampler
+	tools       NetTools
+	sockEvery   time.Duration
+	refresh     chan struct{}
+	sockRefresh chan struct{}
+
+	mu  sync.Mutex
+	sub string // vacío (todos), traffic, ports, conns, tools
 }
 
 // EnableNetwork habilita la pestaña Red.
 func (s *Service) EnableNetwork(m NetSampler, t NetTools) {
-	s.net = &netState{mon: m, tools: t, sockEvery: 3 * time.Second, refresh: make(chan struct{}, 1)}
+	s.net = &netState{
+		mon: m, tools: t, sockEvery: 3 * time.Second,
+		refresh: make(chan struct{}, 1), sockRefresh: make(chan struct{}, 1),
+	}
 	s.starters["network"] = s.networkLoop
+}
+
+func (n *netState) needSockets() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	// Si la UI no ha fijado subpestaña ("") o está en Puertos/Conexiones, muestrea sockets periódicamente.
+	return n.sub == "" || n.sub == "ports" || n.sub == "conns"
 }
 
 // ---- DTO ----
@@ -194,6 +209,10 @@ func (s *Service) networkLoop(ctx context.Context) {
 			sample()
 			timer.Reset(s.interval())
 		case <-tick.C:
+			if n.needSockets() {
+				sockets()
+			}
+		case <-n.sockRefresh:
 			sockets()
 		case <-n.refresh:
 			sample()
@@ -211,6 +230,30 @@ func (b *Bridge) NetworkRefresh() {
 	if n := b.s.net; n != nil {
 		select {
 		case n.refresh <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// SetNetworkSub informa qué subpestaña de Red está visible para no escanear
+// miles de sockets cada 3 s mientras el usuario solo mira gráficas de Tráfico.
+func (b *Bridge) SetNetworkSub(sub string) {
+	n := b.s.net
+	if n == nil {
+		return
+	}
+	switch sub {
+	case "traffic", "ports", "conns", "tools":
+	default:
+		return
+	}
+	n.mu.Lock()
+	changed := n.sub != sub
+	n.sub = sub
+	n.mu.Unlock()
+	if changed && (sub == "ports" || sub == "conns") {
+		select {
+		case n.sockRefresh <- struct{}{}:
 		default:
 		}
 	}

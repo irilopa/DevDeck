@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -12,13 +13,29 @@ import (
 )
 
 // wailsPlatform implementa api.Platform con diálogos y portapapeles de Wails.
-type wailsPlatform struct{ ctx context.Context }
+type wailsPlatform struct {
+	mu  sync.RWMutex
+	ctx context.Context
+}
+
+func (p *wailsPlatform) setContext(ctx context.Context) {
+	p.mu.Lock()
+	p.ctx = ctx
+	p.mu.Unlock()
+}
+
+func (p *wailsPlatform) context() context.Context {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.ctx
+}
 
 func (p *wailsPlatform) SaveText(suggestedName, content string) (string, error) {
-	if p.ctx == nil {
+	ctx := p.context()
+	if ctx == nil {
 		return "", errors.New("la ventana aún no está lista")
 	}
-	path, err := runtime.SaveFileDialog(p.ctx, runtime.SaveDialogOptions{
+	path, err := runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{
 		Title:           "Guardar registro",
 		DefaultFilename: suggestedName,
 		Filters:         []runtime.FileFilter{{DisplayName: "Texto (*.log, *.txt)", Pattern: "*.log;*.txt"}},
@@ -37,10 +54,11 @@ func (p *wailsPlatform) SaveText(suggestedName, content string) (string, error) 
 }
 
 func (p *wailsPlatform) CopyText(text string) error {
-	if p.ctx == nil {
+	ctx := p.context()
+	if ctx == nil {
 		return errors.New("la ventana aún no está lista")
 	}
-	return runtime.ClipboardSetText(p.ctx, text)
+	return runtime.ClipboardSetText(ctx, text)
 }
 
 func (p *wailsPlatform) OpenTerminal(argv []string) error { return termx.Open(argv) }

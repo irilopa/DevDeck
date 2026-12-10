@@ -159,6 +159,35 @@ func TestLeavingDashboardStopsSampling(t *testing.T) {
 	waitFor(t, "reanuda", func() bool { return mon.calls.Load() > calls })
 }
 
+func TestSetWindowVisibleSuspendsAndResumesSampling(t *testing.T) {
+	mon := &fakeSampler{}
+	s, rec, _ := newTestService(t, mon)
+	b := s.Bridge()
+	b.SetActiveTab("dashboard")
+	waitFor(t, "primer snapshot", func() bool { return rec.count(EventSnapshot) >= 1 })
+
+	s.SetWindowVisible(false)
+	s.wg.Wait() // al ocultar a la bandeja la goroutine de la pestaña debe terminar
+	calls := mon.calls.Load()
+	time.Sleep(40 * time.Millisecond)
+	if mon.calls.Load() != calls {
+		t.Fatal("sigue muestreando con la ventana oculta en la bandeja")
+	}
+
+	s.SetWindowVisible(true)
+	waitFor(t, "reanuda al mostrar la ventana", func() bool { return mon.calls.Load() > calls })
+}
+
+func TestConfigWarningDeliveredOnce(t *testing.T) {
+	s, _, _ := newTestService(t, &fakeSampler{})
+	s.SetConfigWarning("config.json corrupto")
+	st1 := s.Bridge().GetState()
+	st2 := s.Bridge().GetState()
+	if st1.ConfigWarning != "config.json corrupto" || st2.ConfigWarning != "" {
+		t.Fatalf("configWarning debe entregarse solo una vez: %q / %q", st1.ConfigWarning, st2.ConfigWarning)
+	}
+}
+
 func TestSetActiveTabSameTabDoesNotRestart(t *testing.T) {
 	s, _, st := newTestService(t, &fakeSampler{})
 	b := s.Bridge()

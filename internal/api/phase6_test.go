@@ -15,6 +15,7 @@ import (
 	"github.com/ivan/devdeck/internal/alerts"
 	"github.com/ivan/devdeck/internal/config"
 	"github.com/ivan/devdeck/internal/devenv"
+	"github.com/ivan/devdeck/internal/dockerx"
 	"github.com/ivan/devdeck/internal/sysmon"
 	"github.com/ivan/devdeck/internal/systemd"
 )
@@ -165,23 +166,48 @@ func TestServiceLogsLimitAndShutdownStopsThem(t *testing.T) {
 
 func TestEnvAndToolsMasking(t *testing.T) {
 	s, _, _ := newSvcService(t)
-	env, err := s.Bridge().ListEnv()
+	b := s.Bridge()
+	env, err := b.ListEnv()
 	if err != nil || len(env) != 3 {
 		t.Fatalf("%+v %v", env, err)
 	}
 	names := []string{}
 	for _, e := range env {
 		names = append(names, e.Name)
-		if e.Name == "GITHUB_TOKEN" && !e.Secret {
-			t.Fatal("el token debe marcarse secreto")
+		if e.Name == "GITHUB_TOKEN" {
+			if !e.Secret || e.Value != "" {
+				t.Fatalf("el token debe marcarse secreto y no viajar en claro: %+v", e)
+			}
 		}
 	}
 	if !slices.Equal(names, []string{"A", "B", "GITHUB_TOKEN"}) {
 		t.Fatalf("%v", names)
 	}
-	tools, err := s.Bridge().ToolVersions()
+	val, err := b.RevealEnv("GITHUB_TOKEN")
+	if err != nil || val != "xyz" {
+		t.Fatalf("RevealEnv: %q %v", val, err)
+	}
+	if _, err := b.RevealEnv("NO_EXISTE"); err == nil {
+		t.Fatal("RevealEnv de variable inexistente debe fallar")
+	}
+	tools, err := b.ToolVersions()
 	if err != nil || len(tools) == 0 || tools[0].Found {
 		t.Fatalf("%+v %v", tools, err)
+	}
+}
+
+func TestLeavingServicesStopsLogStreams(t *testing.T) {
+	s, _, f := newSvcService(t)
+	b := s.Bridge()
+	b.SetActiveTab("services")
+	if _, err := b.StartServiceLogs("system", "ssh.service", 10); err != nil {
+		t.Fatal(err)
+	}
+	b.SetActiveTab("settings")
+	select {
+	case <-f.logs.closed:
+	case <-time.After(time.Second):
+		t.Fatal("al salir de Servicios deben cerrarse los flujos de journalctl")
 	}
 }
 
@@ -247,6 +273,18 @@ func TestSaveSettingsRejectsInvalid(t *testing.T) {
 	}
 	if s.cfg.Get() != before || len(st.saved) != 0 {
 		t.Fatal("un ajuste inválido no cambia nada")
+	}
+}
+
+func TestSaveSettingsPropagatesStoreErrorAndKeepsMemoryConsistent(t *testing.T) {
+	s, _, st := newTestService(t, &fakeSampler{})
+	before := s.cfg.Get()
+	st.err = errors.New("disco de solo lectura")
+	if _, err := s.Bridge().SaveSettings(goodSettings()); err == nil {
+		t.Fatal("un fallo de escritura en disco debe propagarse a la interfaz")
+	}
+	if s.cfg.Get() != before {
+		t.Fatal("si falla el guardado en disco no debe desincronizarse la memoria")
 	}
 }
 
@@ -425,6 +463,70 @@ func TestAlertsStopOnShutdown(t *testing.T) {
 	}
 }
 
+func TestClearAlertHistoryAndIgnoredMounts(t *testing.T) {
+	n := &fakeNotifier{}
+	s, rec, load := newAlertService(t, n)
+	s.cfg.Update(func(c *config.Config) { c.IgnoredMounts = "/, /boot/efi" })
+	load.set(10, 10, 99) // "/" está ignorado: no debe disparar alerta
+	time.Sleep(40 * time.Millisecond)
+	if rec.count(EventAlert) != 0 {
+		t.Fatal("un punto de montaje excluido no debe emitir alertas")
+	}
+
+	s.cfg.Update(func(c *config.Config) { c.IgnoredMounts = "" })
+	waitFor(t, "alerta de disco /", func() bool { return len(s.Bridge().AlertHistory()) == 1 })
+	if err := s.Bridge().ClearAlertHistory(); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Bridge().AlertHistory()) != 0 {
+		t.Fatal("ClearAlertHistory debe vaciar el historial")
+	}
+}
+
+func TestContainerCrashAlertsAndUserStopSuppression(t *testing.T) {
+	load := &fakeLoad{}
+	load.set(10, 10, 10)
+	rec := &recorder{}
+	n := &fakeNotifier{}
+	s := NewService(load, &fakeCtl{}, config.NewHolder(config.Default()), &fakeStore{}, rec, discardLogger(), "1.2.3")
+	fd, fp := newFakeDocker(), &fakePlatform{}
+	s.EnableDocker(fd, fp)
+	s.EnableAlerts(n, load, &alerts.History{})
+	s.alerts.first = time.Hour
+	s.alerts.retry = 5 * time.Millisecond
+	t.Cleanup(s.Shutdown)
+	s.Startup(context.Background())
+
+	// 1. Parada manual por el usuario: no debe disparar alerta aunque salga con 143.
+	_ = s.Bridge().ContainerAction("user-stopped", "stop")
+	fd.events <- dockerx.Event{Type: "container", Action: "die", ID: "user-stopped", Attributes: map[string]string{"name": "app-manual", "exitCode": "143"}}
+	// 2. Salida limpia (código 0): tampoco avisa.
+	fd.events <- dockerx.Event{Type: "container", Action: "die", ID: "clean", Attributes: map[string]string{"name": "job-ok", "exitCode": "0"}}
+	// 3. Caída real con código 1 + OOM en otro contenedor.
+	fd.events <- dockerx.Event{Type: "container", Action: "die", ID: "crash1", Attributes: map[string]string{"name": "api-1", "exitCode": "1"}}
+	fd.events <- dockerx.Event{Type: "container", Action: "oom", ID: "oom1", Attributes: map[string]string{"name": "worker-1"}}
+
+	waitFor(t, "2 alertas de contenedor", func() bool { return rec.count(EventAlert) >= 2 })
+	hist := s.Bridge().AlertHistory()
+	if len(hist) != 2 {
+		t.Fatalf("historial inesperado: %+v", hist)
+	}
+
+	// ExportDiagnostics no debe exponer variables de entorno y sí incluir versión y estado de Docker.
+	s.EnableDevEnv(devenv.Probe{
+		LookPath: func(string) (string, error) { return "", errors.New("no") },
+		Run:      func(context.Context, string, ...string) (string, error) { return "", nil },
+	})
+	s.svc.environ = func() []string { return []string{"SUPER_SECRET_TOKEN=topsecret12345"} }
+	p, err := s.Bridge().ExportDiagnostics()
+	if err != nil || p == "" || len(fp.saved) != 1 {
+		t.Fatalf("ExportDiagnostics: %q %v", p, err)
+	}
+	if strings.Contains(fp.saved[0], "topsecret12345") || !strings.Contains(fp.saved[0], "Versión: 1.2.3") {
+		t.Fatalf("contenido de diagnóstico inválido: %s", fp.saved[0])
+	}
+}
+
 func TestSettingsAndServicesJSONContract(t *testing.T) {
 	check := func(name string, v any, keys ...string) {
 		t.Helper()
@@ -435,7 +537,7 @@ func TestSettingsAndServicesJSONContract(t *testing.T) {
 			}
 		}
 	}
-	check("settings", SettingsDTO{}, "theme", "refreshSeconds", "cpu", "ram", "disk", "minimizeToTray", "notifications", "publicIpEnabled", "trayAvailable", "configPath")
+	check("settings", SettingsDTO{}, "theme", "refreshSeconds", "cpu", "ram", "disk", "minimizeToTray", "notifications", "containerAlerts", "ignoredMounts", "publicIpEnabled", "trayAvailable", "configPath", "logPath", "version")
 	check("unit", UnitDTO{}, "name", "description", "load", "active", "sub", "enabled")
 	check("env", EnvVarDTO{}, "name", "value", "secret")
 	check("tool", ToolDTO{}, "name", "version", "path", "found")

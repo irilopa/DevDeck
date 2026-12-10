@@ -9,4 +9,5 @@ Icon=devdeck
 Terminal=false
 Categories=Development;System;Monitor;
 Keywords=docker;monitor;cpu;red;systemd;contenedores;
+StartupNotify=true
 StartupWMClass=devdeck

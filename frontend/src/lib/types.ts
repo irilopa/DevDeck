@@ -29,6 +29,7 @@ export interface AppState {
   version: string
   publicIpEnabled: boolean
   servicesEnabled: boolean
+  configWarning?: string
 }
 
 export type TabId = 'dashboard' | 'docker' | 'network' | 'services' | 'alerts' | 'settings'
@@ -56,6 +57,10 @@ export interface ContainerStat {
   netTx: number
 }
 
+export interface HealthCheckLog { exitCode: number; output: string }
+export interface MountSummary { source: string; destination: string; type: string; rw: boolean }
+export interface NetIPSummary { network: string; ipv4: string; ipv6: string }
+
 export interface ContainerDiagnosis {
   state: ContainerState
   health: string
@@ -63,6 +68,12 @@ export interface ContainerDiagnosis {
   restartCount: number
   oomKilled: boolean
   error: string
+  startedAt: string
+  finishedAt: string
+  command: string
+  healthLog: HealthCheckLog[]
+  mounts: MountSummary[]
+  networks: NetIPSummary[]
 }
 
 export type DockerStatusCode = 'ok' | 'no-daemon' | 'permission' | 'unknown'
@@ -117,8 +128,8 @@ export interface EnvVar { name: string; value: string; secret: boolean }
 export interface ToolVersion { name: string; version: string; path: string; found: boolean }
 export interface Settings {
   theme: ThemeSetting; refreshSeconds: number; cpu: number; ram: number; disk: number
-  minimizeToTray: boolean; notifications: boolean; publicIpEnabled: boolean
-  trayAvailable: boolean; configPath: string
+  minimizeToTray: boolean; notifications: boolean; containerAlerts: boolean; ignoredMounts: string; publicIpEnabled: boolean
+  trayAvailable: boolean; configPath: string; logPath: string; version: string
 }
 export interface AlertEvent { key: string; label: string; value: number; threshold: number; title: string; body: string; critical: boolean }
-export interface AlertRecord { key: string; label: string; value: number; threshold: number; at: number; critical: boolean }
+export interface AlertRecord { key: string; label: string; value: number; threshold: number; at: number; detail?: string; critical: boolean }

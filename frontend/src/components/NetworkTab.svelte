@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { t, type Key } from '../lib/i18n'
   import { net, type NetSub } from '../lib/net.svelte'
+  import { backend } from '../lib/session'
   import { clock } from '../lib/format'
   import ConnsPane from './ConnsPane.svelte'
   import PortsPane from './PortsPane.svelte'
@@ -38,6 +39,10 @@
     }
     window.addEventListener('devdeck:find', onfind)
     return () => window.removeEventListener('devdeck:find', onfind)
+  })
+
+  $effect(() => {
+    void backend.setNetworkSub(net.sub)
   })
 </script>
 

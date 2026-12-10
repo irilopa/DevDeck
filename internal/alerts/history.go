@@ -13,11 +13,13 @@ import (
 const historyLimit = 100
 
 type Record struct {
-	Key       string  `json:"key"`
-	Label     string  `json:"label"`
-	Value     float64 `json:"value"`
-	Threshold float64 `json:"threshold"`
-	At        int64   `json:"at"`
+	Key           string  `json:"key"`
+	Label         string  `json:"label"`
+	Value         float64 `json:"value"`
+	Threshold     float64 `json:"threshold"`
+	At            int64   `json:"at"`
+	Detail        string  `json:"detail,omitempty"`
+	ForceCritical bool    `json:"forceCritical,omitempty"`
 }
 
 // History conserva las últimas alertas de esta instalación.
@@ -69,9 +71,23 @@ func (h *History) Add(records ...Record) error {
 	return nil
 }
 
+// Clear vacía el historial de alertas en memoria y en disco.
+func (h *History) Clear() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.records = []Record{}
+	if h.path == "" {
+		return nil
+	}
+	if err := h.save(); err != nil {
+		return fmt.Errorf("limpiar historial de alertas: %w", err)
+	}
+	return nil
+}
+
 func (h *History) save() error {
 	dir := filepath.Dir(h.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(dir, ".alerts-*.tmp")
@@ -80,6 +96,7 @@ func (h *History) save() error {
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	defer func() { _ = tmp.Close() }()
+	_ = tmp.Chmod(0o600)
 	if err := json.NewEncoder(tmp).Encode(h.records); err != nil {
 		return err
 	}

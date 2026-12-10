@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/ivan/devdeck/internal/dockerx"
+	"github.com/ivan/devdeck/internal/termx"
 )
 
 // ---- simulacros ----
@@ -355,9 +357,25 @@ func TestOpenTerminalBuildsSeparateArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv := fp.terminal[0]
-	if !slices.Equal(argv[:5], []string{"docker", "exec", "-it", "superset-1", "sh"}) || argv[5] != "-c" {
-		t.Fatalf("argv = %q", argv)
+	if runtime.GOOS == "windows" {
+		if !slices.Equal(argv, []string{"docker", "exec", "-it", "superset-1", "sh"}) {
+			t.Fatalf("windows argv = %q", argv)
+		}
+	} else {
+		if !slices.Equal(argv[:5], []string{"docker", "exec", "-it", "superset-1", "sh"}) || argv[5] != "-c" {
+			t.Fatalf("unix argv = %q", argv)
+		}
 	}
+
+	// En Windows los argumentos deben superar la validación estricta de termx.WindowsCommand.
+	winBash := terminalArgv("windows", "superset-1", func() string { return "bash" })
+	if !slices.Equal(winBash, []string{"docker", "exec", "-it", "superset-1", "bash"}) {
+		t.Fatalf("winBash = %q", winBash)
+	}
+	if _, err := termx.WindowsCommand(func(string) (string, error) { return `C:\wt.exe`, nil }, winBash); err != nil {
+		t.Fatalf("WindowsCommand rechazó terminalArgv: %v", err)
+	}
+
 	for _, bad := range []string{"x; reboot", "a b", "$(id)", "", "../x"} {
 		if err := b.OpenTerminal(bad); err == nil {
 			t.Errorf("%q debería rechazarse", bad)
@@ -524,4 +542,5 @@ func TestDockerJSONContract(t *testing.T) {
 	check("logbatch", LogBatchDTO{Lines: []LogLineDTO{{}}}, "stream", "lines")
 	check("logline", LogLineDTO{}, "ts", "err", "text")
 	check("logend", LogEndDTO{}, "stream")
+	check("diagnosis", toContainerDiagnosisDTO(dockerx.ContainerDiagnosis{}), "state", "health", "exitCode", "restartCount", "oomKilled", "error", "startedAt", "finishedAt", "command", "healthLog", "mounts", "networks")
 }

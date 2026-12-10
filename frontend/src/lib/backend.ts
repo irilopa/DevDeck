@@ -37,6 +37,7 @@ interface Bound {
   ComposeAction(project: string, action: string): Promise<void>
   StartComposeLogs(project: string, tail: number): Promise<string>
   NetworkRefresh(): Promise<void>
+  SetNetworkSub(sub: string): Promise<void>
   PingHost(host: string, count: number): Promise<PingResult>
   LookupDNS(host: string, rtype: string): Promise<DnsResult>
   CheckPort(host: string, port: number): Promise<PortCheck>
@@ -46,10 +47,13 @@ interface Bound {
   ServiceAction(scope: string, unit: string, action: string): Promise<void>
   StartServiceLogs(scope: string, unit: string, tail: number): Promise<string>
   ListEnv(): Promise<EnvVar[]>
+  RevealEnv(name: string): Promise<string>
   ToolVersions(): Promise<ToolVersion[]>
   GetSettings(): Promise<Settings>
   SaveSettings(s: Settings): Promise<Settings>
+  ExportDiagnostics(): Promise<string>
   AlertHistory(): Promise<AlertRecord[]>
+  ClearAlertHistory(): Promise<void>
   Quit(): Promise<void>
 }
 interface WailsRuntime {
@@ -125,12 +129,16 @@ export interface Backend {
   serviceAction(scope: Scope, unit: string, action: ServiceActionName): Promise<void>
   startServiceLogs(scope: Scope, unit: string, tail: number): Promise<string>
   listEnv(): Promise<EnvVar[]>
+  revealEnv(name: string): Promise<string>
   toolVersions(): Promise<ToolVersion[]>
   getSettings(): Promise<Settings>
   saveSettings(s: Settings): Promise<Settings>
+  exportDiagnostics(): Promise<string>
   alertHistory(): Promise<AlertRecord[]>
+  clearAlertHistory(): Promise<void>
   onAlert(cb: (a: AlertEvent) => void): () => void
   networkRefresh(): Promise<void>
+  setNetworkSub(sub: string): Promise<void>
   pingHost(host: string, count: number): Promise<PingResult>
   lookupDns(host: string, type: DnsType): Promise<DnsResult>
   checkPort(host: string, port: number): Promise<PortCheck>
@@ -187,12 +195,16 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     serviceAction: (sc, u, a) => b.ServiceAction(sc, u, a),
     startServiceLogs: (sc, u, tail) => b.StartServiceLogs(sc, u, tail),
     listEnv: () => b.ListEnv(),
+    revealEnv: (n) => b.RevealEnv(n),
     toolVersions: () => b.ToolVersions(),
     getSettings: () => b.GetSettings(),
     saveSettings: (x) => b.SaveSettings(x),
+    exportDiagnostics: () => b.ExportDiagnostics(),
     alertHistory: () => b.AlertHistory(),
+    clearAlertHistory: () => b.ClearAlertHistory(),
     onAlert: (cb) => rt.EventsOn(EV.alert, cb),
     networkRefresh: () => b.NetworkRefresh(),
+    setNetworkSub: (sub) => b.SetNetworkSub(sub),
     pingHost: (h, n) => b.PingHost(h, n),
     lookupDns: (h, t) => b.LookupDNS(h, t),
     checkPort: (h, p) => b.CheckPort(h, p),
@@ -287,12 +299,16 @@ function mockBackend(): Backend {
     serviceAction: (sc, u, a) => sv.action(sc, u, a),
     startServiceLogs: async (_sc, u) => sv.logs(u),
     listEnv: async () => sv.env(),
+    revealEnv: async (n) => sv.revealEnv(n),
     toolVersions: async () => sv.tools(),
     getSettings: async () => sv.settings(m.state),
     saveSettings: async (x) => sv.save(m.state, x),
+    exportDiagnostics: async () => '/home/usuario/devdeck-diagnostico.txt',
     alertHistory: async () => sv.alertHistory(),
+    clearAlertHistory: async () => sv.clearAlertHistory(),
     onAlert: (cb) => sv.onAlert(cb),
     networkRefresh: async () => nk.refresh(),
+    setNetworkSub: async () => {},
     pingHost: (h, n) => nk.ping(h, n),
     lookupDns: (h, t) => nk.dns(h, t),
     checkPort: (h, p) => nk.port(h, p),

@@ -16,13 +16,57 @@ type ContainerDTO struct {
 	Created int64    `json:"created"`
 }
 
+type HealthCheckLogDTO struct {
+	ExitCode int    `json:"exitCode"`
+	Output   string `json:"output"`
+}
+
+type MountSummaryDTO struct {
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
+	Type        string `json:"type"`
+	RW          bool   `json:"rw"`
+}
+
+type NetIPSummaryDTO struct {
+	Network string `json:"network"`
+	IPv4    string `json:"ipv4"`
+	IPv6    string `json:"ipv6"`
+}
+
 type ContainerDiagnosisDTO struct {
-	State        string `json:"state"`
-	Health       string `json:"health"`
-	ExitCode     *int   `json:"exitCode"`
-	RestartCount int    `json:"restartCount"`
-	OOMKilled    bool   `json:"oomKilled"`
-	Error        string `json:"error"`
+	State        string              `json:"state"`
+	Health       string              `json:"health"`
+	ExitCode     *int                `json:"exitCode"`
+	RestartCount int                 `json:"restartCount"`
+	OOMKilled    bool                `json:"oomKilled"`
+	Error        string              `json:"error"`
+	StartedAt    string              `json:"startedAt"`
+	FinishedAt   string              `json:"finishedAt"`
+	Command      string              `json:"command"`
+	HealthLog    []HealthCheckLogDTO `json:"healthLog"`
+	Mounts       []MountSummaryDTO   `json:"mounts"`
+	Networks     []NetIPSummaryDTO   `json:"networks"`
+}
+
+func toContainerDiagnosisDTO(d dockerx.ContainerDiagnosis) ContainerDiagnosisDTO {
+	hlog := make([]HealthCheckLogDTO, 0, len(d.HealthLog))
+	for _, h := range d.HealthLog {
+		hlog = append(hlog, HealthCheckLogDTO{ExitCode: h.ExitCode, Output: h.Output})
+	}
+	mounts := make([]MountSummaryDTO, 0, len(d.Mounts))
+	for _, m := range d.Mounts {
+		mounts = append(mounts, MountSummaryDTO{Source: m.Source, Destination: m.Destination, Type: m.Type, RW: m.RW})
+	}
+	nets := make([]NetIPSummaryDTO, 0, len(d.Networks))
+	for _, n := range d.Networks {
+		nets = append(nets, NetIPSummaryDTO{Network: n.Network, IPv4: n.IPv4, IPv6: n.IPv6})
+	}
+	return ContainerDiagnosisDTO{
+		State: d.State, Health: d.Health, ExitCode: d.ExitCode, RestartCount: d.RestartCount,
+		OOMKilled: d.OOMKilled, Error: d.Error, StartedAt: d.StartedAt, FinishedAt: d.FinishedAt,
+		Command: d.Command, HealthLog: hlog, Mounts: mounts, Networks: nets,
+	}
 }
 
 type StatDTO struct {

@@ -82,6 +82,7 @@
       tab = (st.lastTab as TabId) || 'dashboard'
       void backend.setActiveTab(tab)
       if (tab === 'alerts') void refreshAlerts()
+      if (st.configWarning) toast(t('cfg.corrupt.warn'), 10000, 'warning')
     })
     return () => {
       off1()
@@ -109,7 +110,7 @@
       {:else if tab === 'services'}
         <Services />
       {:else if tab === 'alerts'}
-        <Alerts records={alertRecords} error={alertError} />
+        <Alerts records={alertRecords} error={alertError} oncleared={() => (alertRecords = [])} />
       {:else}
         <Settings />
       {/if}
