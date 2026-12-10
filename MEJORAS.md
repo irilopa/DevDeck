@@ -43,8 +43,9 @@ Al cambiar el puente Go, actualiza también el contrato del frontend y los simul
 - [x] **8. Paleta de comandos (Ctrl+K)**
   - Hacer: buscador global de contenedores, servicios, puertos y pestañas con acciones rápidas (reiniciar, ver logs, abrir puerto).
 
-- [ ] **9. Logs más útiles**
+- [x] **9. Logs más útiles**
   - Hacer: filtro por nivel o texto con resaltado, pausar el seguimiento al desplazarse hacia arriba, copiar la selección y exportar a fichero.
+  - Hecho: la búsqueda con resaltado, la pausa al subir y guardar ya existían; se añade filtro «Avisos y errores» / «Solo errores» (las trazas de pila heredan el nivel), «Copiar» copia la selección si la hay y un botón avisa de las líneas nuevas mientras el seguimiento está en pausa.
 
 - [ ] **10. Uso de disco de Docker**
   - Hacer: resumen tipo `docker system df` (imágenes, contenedores, volúmenes y caché de compilación) con lo que se puede recuperar, enlazado al prune que ya existe.

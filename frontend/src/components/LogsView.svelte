@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte'
   import { backend } from '../lib/session'
-  import { t } from '../lib/i18n'
-  import { appendLines, highlight, logFileName, matches, MAX_LINES, MAX_RENDER, shortTime, toPlainText } from '../lib/logs'
+  import { t, type Key } from '../lib/i18n'
+  import { appendLines, highlight, levelsOf, logFileName, matches, MAX_LINES, MAX_RENDER, shortTime, toPlainText, type Level } from '../lib/logs'
   import { toast } from '../lib/toast.svelte'
   import type { LogBatch, LogLine } from '../lib/types'
   import Icon from './Icon.svelte'
@@ -22,6 +22,11 @@
   let query = $state('')
   let onlyMatches = $state(false)
   let auto = $state(true)
+  /** Nivel mínimo que se muestra (0 = todas las líneas). */
+  let minLevel = $state<Level>(0)
+  /** Líneas recibidas en total y las que había al pausar el seguimiento. */
+  let received = $state(0)
+  let receivedAtPause = $state(0)
   let ended = $state(false)
   let streamError = $state('')
   let startError = $state('')
@@ -33,12 +38,22 @@
   let pending: LogBatch[] = []
   let alive = true
 
-  const visible = $derived(onlyMatches && query.trim() ? lines.filter((l) => matches(l, query)) : lines)
+  const levels = $derived(minLevel ? levelsOf(lines) : [])
+  const visible = $derived.by(() => {
+    const q = onlyMatches ? query.trim() : ''
+    if (!q && !minLevel) return lines
+    return lines.filter((l, i) => (!minLevel || levels[i] >= minLevel) && (!q || matches(l, q)))
+  })
+  const fresh = $derived(auto ? 0 : received - receivedAtPause)
+  const levelOpts: { v: Level; k: Key }[] = [
+    { v: 0, k: 'logs.level.all' }, { v: 3, k: 'logs.level.warn' }, { v: 4, k: 'logs.level.error' },
+  ]
   const shown = $derived(visible.length > MAX_RENDER ? visible.slice(visible.length - MAX_RENDER) : visible)
   const hits = $derived(query.trim() ? lines.reduce((n, l) => n + (matches(l, query) ? 1 : 0), 0) : 0)
 
   function apply(b: LogBatch) {
     lines = appendLines(lines, b.lines, MAX_LINES)
+    received += b.lines.length
   }
 
   async function scrollToEnd() {
@@ -53,7 +68,13 @@
   function onscroll() {
     // Subir con la rueda desactiva el seguimiento; volver al final lo reactiva.
     const atBottom = bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 24
-    auto = atBottom
+    setAuto(atBottom)
+  }
+  function setAuto(on: boolean) {
+    if (on === auto) return
+    auto = on
+    if (on) void scrollToEnd()
+    else receivedAtPause = received
   }
 
   onMount(() => {
@@ -95,8 +116,22 @@
     if (stream) void backend.stopLogs(stream)
   })
 
+  /** Texto seleccionado dentro del registro, si lo hay. */
+  function selectedText(): string {
+    const sel = window.getSelection()
+    if (!sel || sel.isCollapsed || !bodyEl || !sel.rangeCount) return ''
+    const r = sel.getRangeAt(0)
+    if (!bodyEl.contains(r.commonAncestorContainer)) return ''
+    return sel.toString()
+  }
   async function copy() {
     try {
+      const sel = selectedText()
+      if (sel) {
+        await backend.copyText(sel)
+        toast(t('logs.copied.sel'), 2500, 'info')
+        return
+      }
       await backend.copyText(toPlainText(visible))
       toast(t('logs.copied', visible.length), 2500, 'info')
     } catch (e) {
@@ -141,7 +176,10 @@
     {#if query.trim()}<span class="caption num">{hits}</span>{/if}
   </label>
   <button type="button" class="btn" aria-pressed={onlyMatches} onclick={() => (onlyMatches = !onlyMatches)}>{t('logs.only')}</button>
-  <button type="button" class="btn" aria-pressed={auto} onclick={() => { auto = !auto; if (auto) void scrollToEnd() }}>{t('logs.auto')}</button>
+  <label class="field level"><span class="caption">{t('logs.level')}</span>
+    <select bind:value={minLevel} aria-label={t('logs.level')}>{#each levelOpts as o (o.v)}<option value={o.v}>{t(o.k)}</option>{/each}</select>
+  </label>
+  <button type="button" class="btn" aria-pressed={auto} onclick={() => setAuto(!auto)}>{t('logs.auto')}</button>
   <button type="button" class="btn" onclick={copy} title={t('logs.copy.tip')} disabled={!visible.length}><Icon name="copy" size={16} />{t('logs.copy')}</button>
   <button type="button" class="btn" onclick={save} title={t('logs.save.tip')} disabled={!lines.length}><Icon name="save" size={16} />{t('logs.save')}</button>
   <button type="button" class="btn" onclick={() => (lines = [])} disabled={!lines.length}><Icon name="clear" size={16} />{t('logs.clear')}</button>
@@ -149,8 +187,10 @@
 
 {#if startError}<p class="banner err" role="alert">{startError}</p>{/if}
 {#if streamError}<p class="banner err" role="alert">{t('logs.error', streamError)}</p>{/if}
+{#if minLevel && lines.length && !visible.length}<p class="banner caption">{t('logs.level.none')}</p>{/if}
 {#if visible.length > shown.length}<p class="banner caption">{t('logs.shown', shown.length, visible.length)}</p>{/if}
 
+<div class="wrap">
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -- región desplazable: el foco permite usar el teclado para recorrerla -->
 <div class="body num" bind:this={bodyEl} {onscroll} role="log" aria-label={t('logs.region', name)} aria-live="off" tabindex="0">
   {#each shown as l, i (i)}
@@ -159,8 +199,12 @@
       <span class="txt">{#each highlight(l.text, query) as seg}{#if seg.hit}<mark>{seg.text}</mark>{:else}{seg.text}{/if}{/each}</span>
     </div>
   {:else}
-    <p class="empty">{lines.length && onlyMatches ? t('logs.nomatch') : t('logs.waiting')}</p>
+    <p class="empty">{lines.length && (onlyMatches || minLevel) ? t('logs.nomatch') : t('logs.waiting')}</p>
   {/each}
+</div>
+{#if fresh > 0}
+  <button type="button" class="btn jump" onclick={() => setAuto(true)}><Icon name="down" size={16} />{t('logs.fresh', fresh)}</button>
+{/if}
 </div>
 
 <style>
@@ -173,7 +217,12 @@
   .live .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 25%, transparent); }
 
   .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 12px; }
-  .grow { flex: 1 1 220px; }
+  .grow { flex: 1 1 180px; }
+  .grow input { inline-size: 0; }
+  .level { flex: none; gap: 8px; }
+  .level select { background: transparent; color: inherit; border: 0; font: inherit; }
+  .wrap { position: relative; }
+  .jump { background: var(--surface-raised); border-color: var(--control-accent); position: absolute; inset-block-end: 16px; inset-inline-start: 50%; translate: -50% 0; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
 
   .banner { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius-s); background: var(--surface-raised); }
   .banner.err { color: var(--danger); border: 1px solid var(--danger); background: transparent; }

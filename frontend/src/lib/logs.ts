@@ -58,3 +58,43 @@ export function logFileName(container: string, now = new Date()): string {
   const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}`
   return `${safe}-${stamp}.log`
 }
+
+/** Gravedad detectada en una línea: 0 sin nivel, 1 depuración, 2 info, 3 aviso, 4 error. */
+export type Level = 0 | 1 | 2 | 3 | 4
+
+// Palabras de nivel habituales: «ERROR», «[warn]», «level=info», «"level":"debug"»…
+const levelRe = /(?:^|[^a-z0-9])(fatal|panic|emerg(?:ency)?|alert|crit(?:ical)?|err(?:or)?|warn(?:ing)?|notice|info|debug|trace)(?![a-z])/i
+const levelOf: Record<string, Level> = {
+  fatal: 4, panic: 4, emerg: 4, emergency: 4, alert: 4, crit: 4, critical: 4, err: 4, error: 4,
+  warn: 3, warning: 3, notice: 2, info: 2, debug: 1, trace: 1,
+}
+const levelCache = new WeakMap<LogLine, Level>()
+
+/** Nivel propio de una línea, mirando solo su comienzo para no confundir mensajes que citan «error». */
+export function detectLevel(line: LogLine): Level {
+  let lv = levelCache.get(line)
+  if (lv === undefined) {
+    const m = levelRe.exec(line.text.slice(0, 120))
+    lv = m ? levelOf[m[1].toLowerCase()] : 0
+    levelCache.set(line, lv)
+  }
+  return lv
+}
+
+// Continuaciones de un mensaje anterior: líneas sangradas y trazas de pila.
+const continuationRe = /^(?:\s|at |caused by|traceback|\.\.\. \d+ more|goroutine \d+)/i
+
+/**
+ * Nivel de cada línea. Las continuaciones sin nivel propio (trazas de pila)
+ * heredan el de la línea anterior, para no perderlas al filtrar.
+ */
+export function levelsOf(lines: readonly LogLine[]): Level[] {
+  const out: Level[] = new Array(lines.length)
+  let prev: Level = 0
+  for (let i = 0; i < lines.length; i++) {
+    const lv = detectLevel(lines[i])
+    out[i] = lv || (continuationRe.test(lines[i].text) ? prev : 0)
+    prev = out[i]
+  }
+  return out
+}

@@ -162,7 +162,7 @@ export function createDockerMock() {
   const SAMPLE = [
     'GET /health 200 2ms', 'GET /api/users?limit=50 200 18ms', 'POST /api/login 401 4ms',
     'connection pool: 8 active, 2 idle', 'cache hit ratio 0.93', 'WARN slow query took 412ms: SELECT * FROM orders',
-    'job 4821 finished in 1.2s', 'ERROR upstream timed out (110: Connection timed out)', 'GET /static/app.js 304 1ms',
+    'job 4821 finished in 1.2s', 'ERROR upstream timed out (110: Connection timed out)', '    at proxy (server.js:42:7)', 'GET /static/app.js 304 1ms',
   ]
   function startLogs(id: string) {
     const stream = 'log-' + nextLog++
@@ -170,7 +170,7 @@ export function createDockerMock() {
     const emitLines = (count: number) => {
       const lines = Array.from({ length: count }, () => {
         const text = SAMPLE[(n++) % SAMPLE.length]
-        return { ts: new Date().toISOString(), err: text.startsWith('ERROR') || text.startsWith('WARN'), text: `[${list.find((c) => c.id === id)?.name ?? id}] ${text}` }
+        return { ts: new Date().toISOString(), err: text.startsWith('ERROR') || text.startsWith('WARN'), text: text.startsWith(' ') ? text : `[${list.find((c) => c.id === id)?.name ?? id}] ${text}` }
       })
       emit('logs', { stream, lines })
     }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { appendLines, highlight, logFileName, matches, shortTime, toPlainText } from './logs'
+import { appendLines, detectLevel, highlight, levelsOf, logFileName, matches, shortTime, toPlainText } from './logs'
 import type { LogLine } from './types'
 
 const L = (text: string, ts = '', err = false): LogLine => ({ text, ts, err })
@@ -67,4 +67,24 @@ describe('logFileName', () => {
     ['', 'contenedor'],
     ['...', 'contenedor'],
   ])('sanea %p', (input, base) => expect(logFileName(input, when)).toBe(`${base}-20261206-1405.log`))
+})
+
+describe('niveles', () => {
+  test('detecta los formatos habituales', () => {
+    expect(detectLevel(L('2024-01-01 ERROR conexión rechazada'))).toBe(4)
+    expect(detectLevel(L('[warn] disco casi lleno'))).toBe(3)
+    expect(detectLevel(L('time=… level=info msg="arrancado"'))).toBe(2)
+    expect(detectLevel(L('{"level":"debug","msg":"x"}'))).toBe(1)
+    expect(detectLevel(L('panic: runtime error'))).toBe(4)
+    expect(detectLevel(L('GET /errors 200'))).toBe(0)
+    expect(detectLevel(L('information about nothing'))).toBe(0)
+  })
+  test('solo mira el comienzo de la línea', () => {
+    expect(detectLevel(L('x'.repeat(130) + ' ERROR'))).toBe(0)
+  })
+  test('las continuaciones sin nivel heredan el de la anterior', () => {
+    const lines = [L('INFO inicio'), L('ERROR fallo'), L('  at main.go:12'), L('Caused by: x'), L('WARN lento'), L('GET /health 200')]
+    expect(levelsOf(lines)).toEqual([2, 4, 4, 4, 3, 0])
+    expect(levelsOf([L('sin nivel')])).toEqual([0])
+  })
 })

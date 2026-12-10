@@ -22,6 +22,7 @@
     copy: 'M9 9h10v11H9zM5 15V4h10',
     trash: 'M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
     back: 'M15 5l-7 7 7 7',
+    down: 'M12 5v14m0 0-6-6m6 6 6-6',
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4',
     save: 'M12 4v11m0 0-4-4m4 4 4-4M5 20h14',
     clear: 'M5 7h14M8 7l1 12h6l1-12M10 3h4',
