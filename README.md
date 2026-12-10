@@ -1,6 +1,39 @@
-# DevDeck
+<p align="center">
+  <img src="assets/icon-64.png" alt="DevDeck" width="64" height="64">
+</p>
 
-Panel de escritorio para gestionar **Docker** y **monitorizar el sistema** (CPU, memoria, disco y red) desde una sola ventana. Escrito en Go con [Wails v2](https://wails.io) y Svelte 5. Pensado para Ubuntu 22.04+ (probado en 26.04); hay también una compilación para Windows (ver más abajo).
+<h1 align="center">DevDeck</h1>
+
+<p align="center">
+  Panel de escritorio para gestionar Docker y monitorizar el sistema desde una sola ventana.
+</p>
+
+<p align="center">
+  <a href="https://github.com/irilopa/DevDeck/actions/workflows/ci.yml"><img src="https://github.com/irilopa/DevDeck/actions/workflows/ci.yml/badge.svg" alt="Estado de CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="Licencia MIT"></a>
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go" alt="Go 1.26">
+  <img src="https://img.shields.io/badge/Wails-2.17-DF0000" alt="Wails 2.17">
+  <img src="https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte" alt="Svelte 5">
+</p>
+
+DevDeck reúne supervisión del sistema, operación de Docker, diagnósticos de red y administración de servicios systemd en una aplicación de escritorio nativa. Está construido con Go, [Wails v2](https://wails.io) y Svelte 5.
+
+> [!NOTE]
+> Linux es la plataforma principal. Windows cuenta con compilación y pruebas automatizadas, pero todavía requiere validación manual exhaustiva de la interfaz.
+
+## Contenido
+
+- [Qué incluye](#qué-incluye)
+- [Plataformas](#plataformas)
+- [Instalación](#instalación)
+- [Uso](#uso)
+- [Configuración y registros](#configuración-y-registros)
+- [Seguridad y privacidad](#seguridad-y-privacidad)
+- [Decisiones de diseño](#decisiones-de-diseño)
+- [Problemas frecuentes](#problemas-frecuentes)
+- [Limitaciones conocidas](#limitaciones-conocidas)
+- [Contribuir](#contribuir)
+- [Licencia](#licencia)
 
 ## Qué incluye
 
@@ -15,12 +48,29 @@ Panel de escritorio para gestionar **Docker** y **monitorizar el sistema** (CPU,
 
 Atajos: **Ctrl+F** busca en la pestaña actual, **F5** actualiza, **Ctrl+Q** sale.
 
+## Plataformas
+
+| Plataforma | Estado |
+| --- | --- |
+| **Linux** | Objetivo principal. Probado en Ubuntu; se empaqueta como `.deb`. |
+| **Windows 10/11** | Compilación, análisis y suite de pruebas automatizadas. Requiere WebView2. |
+
+La automatización de CI valida ambas plataformas. Las funciones de systemd solo están disponibles en Linux.
+
 ## Instalación
+
+Los artefactos generados desde etiquetas `v*` se publican en [GitHub Releases](https://github.com/irilopa/DevDeck/releases), con:
+
+- paquete `.deb` para Linux `amd64`;
+- instalador NSIS para Windows;
+- sumas de verificación SHA-256.
 
 ### Paquete .deb (Ubuntu / Debian)
 
+Descargue el paquete correspondiente y ejecute:
+
 ```bash
-sudo apt install ./devdeck_1.0.0_amd64.deb
+sudo apt install ./devdeck_<version>_amd64.deb
 ```
 
 Depende de `libgtk-3-0t64` y `libwebkit2gtk-4.1-0`. Recomendados: `libnotify-bin` (avisos de escritorio), `docker.io` y `iputils-ping`.
@@ -33,7 +83,7 @@ Dependencias de compilación en Ubuntu 24.04 o posterior:
 sudo apt install gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
 ```
 
-Además: Go (versión de `go.mod`), [bun](https://bun.sh), [just](https://github.com/casey/just) y Wails (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`).
+Además: Go (versión de `go.mod`), [Bun](https://bun.sh), [Just](https://just.systems) y Wails (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`).
 
 ```bash
 just run          # compila y abre la aplicación
@@ -45,7 +95,15 @@ just deb          # paquete en dist/ (requiere nfpm)
 just build-windows
 ```
 
-La etiqueta `webkit2_41` es necesaria porque Ubuntu 24.04+ solo incluye WebKitGTK 4.1.
+La etiqueta `webkit2_41` es necesaria porque Ubuntu 24.04+ solo incluye WebKitGTK 4.1. Consulte [CONTRIBUTING.md](CONTRIBUTING.md) para preparar el entorno de desarrollo y enviar cambios.
+
+## Uso
+
+- `Ctrl+F`: busca en la pestaña activa.
+- `F5`: actualiza los datos.
+- `Ctrl+Q`: cierra la aplicación.
+
+Las acciones destructivas muestran una confirmación que identifica el recurso afectado.
 
 ## Configuración y registros
 
@@ -62,6 +120,8 @@ El registro local rotativo (máx. 2 × 2 MiB, permisos `0600`) se escribe en `~/
 - **Instancia única.** Si DevDeck ya está abierto o minimizado en la bandeja, volver a abrirlo desde el menú restaura la ventana existente en lugar de lanzar otro proceso.
 - **Sin telemetría.** La única petición de red propia es la consulta de IP pública a `api.ipify.org`, **desactivada por defecto** y solo cuando la pides en la herramienta de Red.
 
+Para informar de una vulnerabilidad, siga la [política de seguridad](SECURITY.md). No publique credenciales ni datos sensibles en incidencias públicas.
+
 ## Alertas y bandeja
 
 Se avisa cuando CPU, memoria o un disco no excluido superan su umbral durante 3 lecturas seguidas, con histéresis de 5 puntos y como mucho un aviso cada 5 minutos por métrica, y opcionalmente cuando un contenedor termina con error, por falta de memoria (OOM) o pasa a `unhealthy`. DevDeck muestra un aviso en la app, envía una notificación de escritorio y conserva las últimas 100 alertas en `alerts.json`, junto a `config.json`. Cuando la ventana se oculta en la bandeja, todo el muestreo de pestañas se suspende y solo queda activa la vigilancia ligera de alertas.
@@ -72,7 +132,7 @@ La bandeja usa StatusNotifierItem. En GNOME necesita la extensión *AppIndicator
 
 `just build-windows` genera `build/bin/devdeck.exe` por compilación cruzada desde Linux (sin CGO). En GitHub Actions, el flujo de *release* construye además un instalador NSIS. Requiere WebView2 (incluido en Windows 10/11 actuales).
 
-**Estado: compila y pasa `go vet` y el linter para Windows, pero no se ha ejecutado en una máquina Windows real.** Prueba primero con cuidado. Diferencias respecto a Linux:
+**Estado: compila y ejecuta la suite automatizada en un entorno Windows real, pero la interfaz todavía no cuenta con una validación manual exhaustiva.** Prueba primero con cuidado. Diferencias respecto a Linux:
 
 - No hay pestaña de servicios de systemd; se mantiene la vista de Entorno y versiones.
 - Terminar un proceso usa `taskkill` (el cierre ordenado solo llega a procesos con ventana); «Matar» usa `taskkill /F`.
@@ -103,3 +163,15 @@ La bandeja usa StatusNotifierItem. En GNOME necesita la extensión *AppIndicator
 - Los umbrales de disco son uno solo para todos los puntos de montaje.
 - Las variables de entorno mostradas son las del proceso DevDeck, que pueden diferir de las de tu terminal.
 - Solo español, tema oscuro por defecto (claro y «del sistema» disponibles).
+
+## Contribuir
+
+Las contribuciones, informes de errores y propuestas de mejora son bienvenidos:
+
+1. revise las [incidencias existentes](https://github.com/irilopa/DevDeck/issues);
+2. consulte la [guía de contribución](CONTRIBUTING.md);
+3. ejecute las comprobaciones y pruebas aplicables antes de abrir una solicitud de extracción.
+
+## Licencia
+
+Distribuido bajo la [licencia MIT](LICENSE).
