@@ -103,16 +103,21 @@ Para cambios visuales, incluya capturas de antes y después y compruebe, cuando 
 
 1. Cree una rama desde `main`.
 2. Mantenga el cambio enfocado y añada las pruebas necesarias.
-3. Ejecute las comprobaciones aplicables.
-4. Describa el problema, la solución y las decisiones relevantes.
+3. Ejecute las comprobaciones aplicables (`just lint-full` y `just test`).
+4. Describa el problema, la solución y las decisiones relevantes siguiendo GitHub Flavored Markdown (GFM) en español.
 5. Enlace la incidencia relacionada, si existe.
 6. Indique las comprobaciones ejecutadas y cualquier prueba manual pendiente.
 
-Use mensajes de commit breves y descriptivos en español. Ejemplo:
+Use mensajes de commit siguiendo **Conventional Commits en español** (`<tipo>(<alcance opcional>): <descripción breve en imperativo>`, asunto ≤ 72 caracteres, sin punto final):
 
 ```text
-Docker: mejora el diagnóstico de redes
+feat(docker): añade puertos clicables en contenedores
+fix(netmon): corrige clasificación Winsock2 en Windows
+docs(readme): actualiza guía de atajos y funciones
 ```
+
+> [!IMPORTANT]
+> Mantenga sincronizada la documentación (`README.md`, `CONTRIBUTING.md`, `DESIGN.md` y `AGENTS.md`) cuando cambien comandos, atajos, arquitectura o requisitos.
 
 ## Revisión
 
