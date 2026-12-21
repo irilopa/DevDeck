@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -46,14 +47,14 @@ func TestStoreRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != cfg {
+	if !reflect.DeepEqual(got, cfg) {
 		t.Fatalf("got %+v, want %+v", got, cfg)
 	}
 }
 
 func TestLoadMissingReturnsDefault(t *testing.T) {
 	got, err := NewStore(filepath.Join(t.TempDir(), "nope.json")).Load()
-	if err != nil || got != Default() {
+	if err != nil || !reflect.DeepEqual(got, Default()) {
 		t.Fatalf("got %+v, err %v", got, err)
 	}
 }
@@ -68,7 +69,7 @@ func TestLoadCorruptReturnsDefaultAndError(t *testing.T) {
 	if err == nil {
 		t.Fatal("se esperaba error")
 	}
-	if got != Default() {
+	if !reflect.DeepEqual(got, Default()) {
 		t.Fatalf("debe devolver valores por defecto, got %+v", got)
 	}
 	bak, berr := os.ReadFile(p + ".bak")

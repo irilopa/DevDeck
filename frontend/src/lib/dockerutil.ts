@@ -1,9 +1,90 @@
-import type { ComposeProject, Container, DockerImage, DockerNetwork, DockerVolume } from './types'
+import type { ComposeProject, Container, DockerImage, DockerNetwork, DockerVolume, ListenPort } from './types'
 
-/** Ordena: en marcha primero, después por nombre. */
-export function sortContainers(list: Container[]): Container[] {
+/** Ordena: fijados primero, luego en marcha, en pausa y el resto; por nombre dentro de cada grupo. */
+export function sortContainers(list: Container[], pinned: string[] = []): Container[] {
+  const pinSet = new Set(pinned)
   const rank = (c: Container) => (c.state === 'running' ? 0 : c.state === 'paused' ? 1 : 2)
-  return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+  return [...list].sort((a, b) => {
+    const pa = pinSet.has(a.name) ? 0 : 1
+    const pb = pinSet.has(b.name) ? 0 : 1
+    return pa - pb || rank(a) - rank(b) || a.name.localeCompare(b.name)
+  })
+}
+
+export function sortProjects(list: ComposeProject[], pinned: string[] = []): ComposeProject[] {
+  const pinSet = new Set(pinned)
+  return [...list].sort((a, b) => {
+    const pa = pinSet.has(a.name) ? 0 : 1
+    const pb = pinSet.has(b.name) ? 0 : 1
+    return pa - pb || a.name.localeCompare(b.name)
+  })
+}
+
+export interface ContainerGroup {
+  project: string // '' para contenedores independientes
+  items: Container[]
+}
+
+/** Agrupa contenedores por proyecto Compose (independientes al final). */
+export function groupByProject(list: Container[]): ContainerGroup[] {
+  const map = new Map<string, Container[]>()
+  for (const c of list) {
+    const key = c.project || ''
+    const arr = map.get(key)
+    if (arr) arr.push(c)
+    else map.set(key, [c])
+  }
+  const groups: ContainerGroup[] = []
+  const keys = [...map.keys()].sort((a, b) => {
+    if (!a) return 1
+    if (!b) return -1
+    return a.localeCompare(b)
+  })
+  for (const k of keys) {
+    groups.push({ project: k, items: map.get(k)! })
+  }
+  return groups
+}
+
+export interface PublishedPort {
+  raw: string
+  host: string
+  hostPort: number
+  proto: string
+  address: string
+  url: string | null
+}
+
+/**
+ * Parsea un mapeo de puerto como `3000→3000/tcp` o `127.0.0.1:5432→5432/tcp`.
+ * Devuelve null si el puerto no está publicado en el host (p. ej. `6379/tcp`).
+ */
+export function parsePublishedPort(spec: string): PublishedPort | null {
+  const m = spec.trim().match(/^(?:([^:]+):)?(\d+)→\d+\/(tcp|udp)$/i)
+  if (!m) return null
+  const host = m[1] && m[1] !== '0.0.0.0' && m[1] !== '::' ? m[1] : 'localhost'
+  const hostPort = Number.parseInt(m[2], 10)
+  const proto = m[3].toLowerCase()
+  if (!Number.isInteger(hostPort) || hostPort < 1 || hostPort > 65535) return null
+  const address = `${host}:${hostPort}`
+  const isHttps = hostPort === 443 || hostPort === 8443
+  const url = proto === 'tcp' ? `${isHttps ? 'https' : 'http'}://${address}` : null
+  return { raw: spec, host, hostPort, proto, address, url }
+}
+
+/** Cruza un puerto en escucha del sistema con el contenedor Docker que lo publica. */
+export function matchPortToContainer(p: ListenPort, containers: Container[] | null): Container | null {
+  if (!containers || !containers.length) return null
+  for (const c of containers) {
+    if (c.state !== 'running') continue
+    for (const raw of c.ports) {
+      const parsed = parsePublishedPort(raw)
+      if (parsed && parsed.hostPort === p.port && parsed.proto === p.proto.toLowerCase()) {
+        return c
+      }
+    }
+  }
+  return null
 }
 
 export type StateFilter = 'all' | 'running' | 'stopped'

@@ -33,6 +33,7 @@ type DiskDTO struct {
 type ProcDTO struct {
 	PID        int32   `json:"pid"`
 	Name       string  `json:"name"`
+	Cmdline    string  `json:"cmdline,omitempty"`
 	CPU        float64 `json:"cpu"`
 	RSS        uint64  `json:"rss"`
 	MemPercent float64 `json:"memPercent"`
@@ -61,15 +62,22 @@ type SnapshotDTO struct {
 	Warning     string     `json:"warning,omitempty"`
 }
 
+type PinsDTO struct {
+	Containers []string `json:"containers"`
+	Compose    []string `json:"compose"`
+	Services   []string `json:"services"`
+}
+
 // State es lo que el frontend necesita al arrancar.
 type State struct {
-	Theme           string `json:"theme"`
-	RefreshSeconds  int    `json:"refreshSeconds"`
-	LastTab         string `json:"lastTab"`
-	Version         string `json:"version"`
-	ServicesEnabled bool   `json:"servicesEnabled"` // systemd disponible (solo Linux)
-	PublicIPEnabled bool   `json:"publicIpEnabled"`
-	ConfigWarning   string `json:"configWarning,omitempty"`
+	Theme           string  `json:"theme"`
+	RefreshSeconds  int     `json:"refreshSeconds"`
+	LastTab         string  `json:"lastTab"`
+	Version         string  `json:"version"`
+	ServicesEnabled bool    `json:"servicesEnabled"` // systemd disponible (solo Linux)
+	PublicIPEnabled bool    `json:"publicIpEnabled"`
+	Pins            PinsDTO `json:"pins"`
+	ConfigWarning   string  `json:"configWarning,omitempty"`
 }
 
 // nonNil evita que Go serialice un slice nil como null, que el frontend
@@ -84,7 +92,7 @@ func nonNil[T any](s []T) []T {
 func toProcs(in []sysmon.Process) []ProcDTO {
 	out := make([]ProcDTO, 0, len(in))
 	for _, p := range in {
-		out = append(out, ProcDTO{PID: p.PID, Name: p.Name, CPU: p.CPU, RSS: p.RSS, MemPercent: p.MemPercent})
+		out = append(out, ProcDTO{PID: p.PID, Name: p.Name, Cmdline: p.Cmdline, CPU: p.CPU, RSS: p.RSS, MemPercent: p.MemPercent})
 	}
 	return out
 }

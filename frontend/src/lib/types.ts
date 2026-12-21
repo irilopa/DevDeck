@@ -1,7 +1,7 @@
 export interface Mem { total: number; used: number; available: number; cached: number; usedPercent: number }
 export interface Swap { total: number; used: number; usedPercent: number }
 export interface Disk { device: string; mount: string; fsType: string; total: number; used: number; usedPercent: number }
-export interface Proc { pid: number; name: string; cpu: number; rss: number; memPercent: number }
+export interface Proc { pid: number; name: string; cmdline?: string; cpu: number; rss: number; memPercent: number }
 
 export interface Snapshot {
   at: number // epoch ms
@@ -21,6 +21,8 @@ export interface Snapshot {
 }
 
 export type ThemeSetting = 'dark' | 'light' | 'system'
+export type PinKind = 'containers' | 'compose' | 'services'
+export interface Pins { containers: string[]; compose: string[]; services: string[] }
 
 export interface AppState {
   theme: ThemeSetting
@@ -29,6 +31,7 @@ export interface AppState {
   version: string
   publicIpEnabled: boolean
   servicesEnabled: boolean
+  pins: Pins
   configWarning?: string
 }
 
@@ -74,6 +77,7 @@ export interface ContainerDiagnosis {
   healthLog: HealthCheckLog[]
   mounts: MountSummary[]
   networks: NetIPSummary[]
+  env: EnvVar[]
 }
 
 export type DockerStatusCode = 'ok' | 'no-daemon' | 'permission' | 'unknown'
@@ -102,7 +106,7 @@ export interface Prunable { id: string; label: string; size: number }
 export interface PrunePreview { kind: PruneKind; items: Prunable[]; bytes: number; exact: boolean }
 export interface PruneResult { removed: number; freed: number; failed: { label: string; error: string }[] }
 
-export type ComposeActionName = 'up' | 'down' | 'stop' | 'start' | 'restart'
+export type ComposeActionName = 'up' | 'build' | 'pull' | 'down' | 'stop' | 'start' | 'restart'
 export interface ComposeProject {
   name: string; workingDir: string; files: string[]; services: string[]; running: number; total: number; busy: boolean
 }

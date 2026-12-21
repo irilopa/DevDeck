@@ -1,7 +1,10 @@
 <script lang="ts">
   import { bytes, level, percent } from '../lib/format'
-  import { primaryAction } from '../lib/dockerutil'
+  import { parsePublishedPort, primaryAction } from '../lib/dockerutil'
   import { t, type Key } from '../lib/i18n'
+  import { isPinned, togglePin } from '../lib/pins.svelte'
+  import { backend } from '../lib/session'
+  import { toast } from '../lib/toast.svelte'
   import type { Container, ContainerAction, ContainerStat } from '../lib/types'
   import Icon from './Icon.svelte'
 
@@ -19,10 +22,11 @@
 
   const running = $derived(c.state === 'running')
   const paused = $derived(c.state === 'paused')
+  const pinned = $derived(isPinned('containers', c.name))
   const main = $derived(primaryAction(c.state))
   const mainIcon = $derived(main === 'stop' ? 'stop' : 'play')
   const stateLabel = $derived(t(`state.${c.state}` as Key) ?? c.state)
-  const ports = $derived(c.ports.slice(0, 2).join(' · '))
+  const portItems = $derived(c.ports.slice(0, 2).map((raw) => ({ raw, parsed: parsePublishedPort(raw) })))
   const morePorts = $derived(Math.max(0, c.ports.length - 2))
   const aria = (a: Key) => t('act.aria', t(a), c.name)
   const moreId = $props.id()
@@ -45,9 +49,26 @@
       closeMore()
     }
   }
+
+  async function openPort(url: string) {
+    try {
+      await backend.openUrl(url)
+    } catch (e) {
+      toast(String(e instanceof Error ? e.message : e))
+    }
+  }
+
+  async function copyAddr(address: string) {
+    try {
+      await backend.copyText(address)
+      toast(t('port.copied', address), 2000, 'info')
+    } catch (e) {
+      toast(String(e instanceof Error ? e.message : e))
+    }
+  }
 </script>
 
-<li class="row" class:off={!running && !paused} aria-busy={busy ? 'true' : undefined}>
+<li class="row" class:off={!running && !paused} class:pinned aria-busy={busy ? 'true' : undefined}>
   <div class="id">
     <span class="dot {c.state}" role="img" aria-label={stateLabel} title={stateLabel}></span>
     <div class="names">
@@ -61,9 +82,31 @@
     </div>
   </div>
 
-  <p class="ports num caption" title={c.ports.join('\n')}>
-    {#if c.ports.length}{ports}{#if morePorts} <span class="more">+{morePorts}</span>{/if}{:else}<span class="muted">–</span>{/if}
-  </p>
+  <div class="ports num caption" title={c.ports.join('\n')}>
+    {#if portItems.length}
+      {#each portItems as item (item.raw)}
+        {#if running && item.parsed?.url}
+          <span class="port-chip">
+            <button type="button" class="port-link" title={t('port.open', item.parsed.url)} aria-label={t('port.open', item.parsed.url)} onclick={() => openPort(item.parsed!.url!)}>
+              {item.parsed.hostPort}<Icon name="external" size={12} />
+            </button>
+            <button type="button" class="port-copy" title={t('port.copy', item.parsed.address)} aria-label={t('port.copy', item.parsed.address)} onclick={() => copyAddr(item.parsed!.address)}>
+              <Icon name="copy" size={12} />
+            </button>
+          </span>
+        {:else if item.parsed}
+          <button type="button" class="port-plain" title={t('port.copy', item.parsed.address)} onclick={() => copyAddr(item.parsed!.address)}>
+            {item.raw}
+          </button>
+        {:else}
+          <span class="port-text">{item.raw}</span>
+        {/if}
+      {/each}
+      {#if morePorts}<span class="more">+{morePorts}</span>{/if}
+    {:else}
+      <span class="muted">–</span>
+    {/if}
+  </div>
 
   <div class="metric cpu" aria-label={t('docker.cpu')}>
     <span class="caption metric-label" aria-hidden="true">{t('docker.cpu')}</span>
@@ -82,6 +125,9 @@
   </div>
 
   <div class="actions">
+    <button type="button" class="icbtn pin-btn" class:active={pinned} aria-pressed={pinned} aria-label={pinned ? t('pin.remove') : t('pin.add')} title={pinned ? t('pin.remove') : t('pin.add')} onclick={() => togglePin('containers', c.name)}>
+      <Icon name="pin" size={16} />
+    </button>
     <button type="button" class="btn primary-action" disabled={!!busy} aria-label={aria(`act.${main}` as Key)} onclick={() => onaction(c, main)}>
       {#if busy === main}<span class="spinner" aria-hidden="true"></span>{:else}<Icon name={mainIcon} size={16} />{/if}
       {t(`act.${main}` as Key)}
@@ -118,6 +164,7 @@
     border-block-start: 1px solid var(--outline);
   }
   .row:first-child { border-block-start: 0; }
+  .row.pinned { background: color-mix(in oklab, var(--accent-soft) 30%, transparent); }
   .id, .ports, .actions, .secondary { grid-column: 1 / -1; }
   .row:hover { background: color-mix(in oklab, var(--surface-raised) 55%, transparent); }
   .row[aria-busy='true'] { opacity: 0.75; }
@@ -141,8 +188,20 @@
   .dot.exited, .dot.dead { background: var(--danger); }
   .dot.restarting { background: var(--warn); }
 
-  .ports { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ports { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-inline-size: 0; }
+  .port-chip { display: inline-flex; align-items: center; background: var(--surface-raised); border: 1px solid var(--outline); border-radius: var(--radius-s); overflow: hidden; }
+  .port-link, .port-copy, .port-plain {
+    display: inline-flex; align-items: center; gap: 4px;
+    min-block-size: 28px; padding: 0 6px;
+    background: none; border: 0; color: var(--control-accent);
+    font: inherit; cursor: pointer;
+  }
+  .port-copy { border-inline-start: 1px solid var(--outline); color: var(--text-muted); padding: 0 5px; }
+  .port-link:hover, .port-copy:hover, .port-plain:hover { background: var(--accent-soft); color: var(--text); }
+  .port-plain { border: 1px solid var(--outline); border-radius: var(--radius-s); color: var(--text-muted); }
+  .port-text { color: var(--text-muted); }
   .more { color: var(--control-accent); }
+
   .metric { display: grid; gap: 4px; min-inline-size: 0; }
   .val { font-size: var(--fs-body); }
   .bar { block-size: 4px; border-radius: 2px; background: var(--surface-raised); overflow: hidden; }
@@ -152,10 +211,12 @@
   .fill.warn { background: var(--warn); }
   .fill.danger { background: var(--danger); }
 
-  .actions { display: flex; flex-wrap: wrap; gap: 4px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .actions .btn { padding-inline: 8px; white-space: nowrap; }
   .actions .primary-action { background: var(--accent-soft); }
   .actions .more-button { inline-size: var(--hit); }
+  .pin-btn { color: var(--text-muted); }
+  .pin-btn.active { color: var(--control-accent); border-color: color-mix(in oklab, var(--control-accent) 45%, var(--outline)); background: var(--accent-soft); }
   .secondary:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; padding-block-start: 8px; border-block-start: 1px solid var(--outline); }
   .secondary .remove { margin-inline-start: auto; color: var(--danger); border-color: color-mix(in oklab, var(--danger) 45%, var(--outline)); }
 

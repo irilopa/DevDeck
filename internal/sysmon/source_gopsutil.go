@@ -3,6 +3,8 @@ package sysmon
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,8 +27,9 @@ type GopsutilSource struct {
 }
 
 type procEntry struct {
-	p    *process.Process
-	name string
+	p       *process.Process
+	name    string
+	cmdline string
 }
 
 func NewGopsutilSource() *GopsutilSource {
@@ -145,7 +148,8 @@ func (g *GopsutilSource) Processes(ctx context.Context) ([]Process, error) {
 				continue
 			}
 			name, _ := p.NameWithContext(ctx)
-			e = &procEntry{p: p, name: name}
+			cmd, _ := p.CmdlineWithContext(ctx)
+			e = &procEntry{p: p, name: name, cmdline: SanitizeCmdline(cmd)}
 			g.procs[pid] = e
 		}
 		cpuPct, err := e.p.PercentWithContext(ctx, 0)
@@ -156,7 +160,7 @@ func (g *GopsutilSource) Processes(ctx context.Context) ([]Process, error) {
 		if err != nil || mi == nil {
 			continue
 		}
-		out = append(out, Process{PID: pid, Name: e.name, CPU: cpuPct, RSS: mi.RSS})
+		out = append(out, Process{PID: pid, Name: e.name, Cmdline: e.cmdline, CPU: cpuPct, RSS: mi.RSS})
 	}
 	for pid := range g.procs {
 		if _, ok := alive[pid]; !ok {
@@ -164,4 +168,24 @@ func (g *GopsutilSource) Processes(ctx context.Context) ([]Process, error) {
 		}
 	}
 	return out, nil
+}
+
+var (
+	cmdFlagSecretRe = regexp.MustCompile(`(?i)((?:--?)(?:pass(?:word)?|pwd|token|secret|api[_-]?key|auth|bearer)[=:])([^\s]+)`)
+	cmdURLSecretRe  = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:)([^@\s]+)(@)`)
+)
+
+// SanitizeCmdline recorta la línea de comando y oculta credenciales obvias en flags o URLs.
+func SanitizeCmdline(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	s = cmdFlagSecretRe.ReplaceAllString(s, "${1}••••")
+	s = cmdURLSecretRe.ReplaceAllString(s, "${1}••••${3}")
+	runes := []rune(s)
+	if len(runes) > 240 {
+		return string(runes[:240]) + "…"
+	}
+	return s
 }

@@ -36,17 +36,20 @@ type Window struct {
 }
 
 type Config struct {
-	Version         int        `json:"version"`
-	Theme           Theme      `json:"theme"`
-	RefreshSeconds  int        `json:"refresh_seconds"`
-	Thresholds      Thresholds `json:"thresholds"`
-	Window          Window     `json:"window"`
-	LastTab         string     `json:"last_tab"`
-	MinimizeToTray  bool       `json:"minimize_to_tray"`
-	PublicIPEnabled bool       `json:"public_ip_enabled"`
-	Notifications   bool       `json:"notifications"`
-	ContainerAlerts bool       `json:"container_alerts"`
-	IgnoredMounts   string     `json:"ignored_mounts,omitempty"`
+	Version          int        `json:"version"`
+	Theme            Theme      `json:"theme"`
+	RefreshSeconds   int        `json:"refresh_seconds"`
+	Thresholds       Thresholds `json:"thresholds"`
+	Window           Window     `json:"window"`
+	LastTab          string     `json:"last_tab"`
+	MinimizeToTray   bool       `json:"minimize_to_tray"`
+	PublicIPEnabled  bool       `json:"public_ip_enabled"`
+	Notifications    bool       `json:"notifications"`
+	ContainerAlerts  bool       `json:"container_alerts"`
+	IgnoredMounts    string     `json:"ignored_mounts,omitempty"`
+	PinnedContainers []string   `json:"pinned_containers,omitempty"`
+	PinnedCompose    []string   `json:"pinned_compose,omitempty"`
+	PinnedServices   []string   `json:"pinned_services,omitempty"`
 }
 
 // Default devuelve la configuración inicial. El tema oscuro es el predeterminado.
@@ -83,6 +86,29 @@ func (c *Config) Normalize() {
 		c.LastTab = d.LastTab
 	}
 	c.IgnoredMounts = normalizeMounts(c.IgnoredMounts)
+	c.PinnedContainers = normalizePins(c.PinnedContainers)
+	c.PinnedCompose = normalizePins(c.PinnedCompose)
+	c.PinnedServices = normalizePins(c.PinnedServices)
+}
+
+func normalizePins(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, item := range raw {
+		p := strings.TrimSpace(item)
+		if p == "" || len(p) > 200 || seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // IsMountIgnored indica si un punto de montaje está en la lista de exclusión de alertas.

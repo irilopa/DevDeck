@@ -112,10 +112,13 @@ func (l *fakeLogs) Next() (dockerx.LogLine, error) {
 func (l *fakeLogs) Close() error { l.once.Do(func() { close(l.closed) }); return nil }
 
 type fakePlatform struct {
-	mu       sync.Mutex
-	terminal [][]string
-	copied   []string
-	saved    []string
+	mu          sync.Mutex
+	terminal    [][]string
+	dirTerminal []string
+	folders     []string
+	urls        []string
+	copied      []string
+	saved       []string
 }
 
 func (p *fakePlatform) SaveText(name, content string) (string, error) {
@@ -134,6 +137,24 @@ func (p *fakePlatform) OpenTerminal(argv []string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.terminal = append(p.terminal, argv)
+	return nil
+}
+func (p *fakePlatform) OpenDirTerminal(dir string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.dirTerminal = append(p.dirTerminal, dir)
+	return nil
+}
+func (p *fakePlatform) OpenFolder(dir string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.folders = append(p.folders, dir)
+	return nil
+}
+func (p *fakePlatform) OpenURL(rawURL string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.urls = append(p.urls, rawURL)
 	return nil
 }
 

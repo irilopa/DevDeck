@@ -62,3 +62,16 @@ func (p *wailsPlatform) CopyText(text string) error {
 }
 
 func (p *wailsPlatform) OpenTerminal(argv []string) error { return termx.Open(argv) }
+
+func (p *wailsPlatform) OpenDirTerminal(dir string) error { return termx.OpenInDir(dir) }
+
+func (p *wailsPlatform) OpenFolder(dir string) error { return termx.OpenFolder(dir) }
+
+func (p *wailsPlatform) OpenURL(rawURL string) error {
+	ctx := p.context()
+	if ctx == nil {
+		return errors.New("la ventana aún no está lista")
+	}
+	runtime.BrowserOpenURL(ctx, rawURL)
+	return nil
+}

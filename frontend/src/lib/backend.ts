@@ -1,7 +1,7 @@
 import { createDockerMock, createMock, createNetMock, createServicesMock } from './mock'
 import type {
   AppState, ComposeActionName, ComposeEvent, ComposeProject, Container, ContainerAction, ContainerStat, DockerImage, DockerNetwork,
-  AlertEvent, AlertRecord, ContainerDiagnosis, DnsResult, DnsType, EnvVar, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
+  AlertEvent, AlertRecord, ContainerDiagnosis, DnsResult, DnsType, EnvVar, PinKind, Pins, Proc, Scope, ServiceActionName, ServiceUnit, Settings, ToolVersion, DockerStatus, DockerVolume, NetSnapshot, NetSockets, PingResult, PortCheck, LogBatch, LogEnd, NetworkDetail, PruneKind, PrunePreview, PruneResult, PullProgress, Snapshot,
 } from './types'
 
 // Contrato con el backend Go (internal/api.Bridge). Wails inyecta
@@ -14,10 +14,15 @@ interface Bound {
   Terminate(pid: number): Promise<void>
   Kill(pid: number): Promise<void>
   Alive(pid: number): Promise<boolean>
+  SearchProcesses(query: string): Promise<Proc[]>
+  TogglePin(kind: string, id: string): Promise<Pins>
   DockerRefresh(): Promise<void>
+  ListContainers(): Promise<Container[]>
   DiagnoseContainer(id: string): Promise<ContainerDiagnosis>
+  RevealContainerEnv(id: string, name: string): Promise<string>
   ContainerAction(id: string, action: string): Promise<void>
   OpenTerminal(id: string): Promise<void>
+  OpenURL(rawURL: string): Promise<void>
   CopyText(text: string): Promise<void>
   SaveText(suggestedName: string, content: string): Promise<string>
   StartLogs(id: string, tail: number): Promise<string>
@@ -36,6 +41,8 @@ interface Bound {
   ListCompose(): Promise<ComposeProject[]>
   ComposeAction(project: string, action: string): Promise<void>
   StartComposeLogs(project: string, tail: number): Promise<string>
+  OpenProjectFolder(project: string): Promise<void>
+  OpenProjectTerminal(project: string): Promise<void>
   NetworkRefresh(): Promise<void>
   SetNetworkSub(sub: string): Promise<void>
   PingHost(host: string, count: number): Promise<PingResult>
@@ -92,14 +99,19 @@ export interface Backend {
   terminate(pid: number): Promise<void>
   kill(pid: number): Promise<void>
   alive(pid: number): Promise<boolean>
+  searchProcesses(query: string): Promise<Proc[]>
+  togglePin(kind: PinKind, id: string): Promise<Pins>
   onSnapshot(cb: (s: Snapshot) => void): () => void
   onSnapshotError(cb: (msg: string) => void): () => void
   quit(): void
 
   dockerRefresh(): Promise<void>
+  listContainers(): Promise<Container[]>
   diagnoseContainer(id: string): Promise<ContainerDiagnosis>
+  revealContainerEnv(id: string, name: string): Promise<string>
   containerAction(id: string, action: ContainerAction): Promise<void>
   openTerminal(id: string): Promise<void>
+  openUrl(url: string): Promise<void>
   copyText(text: string): Promise<void>
   /** Devuelve la ruta guardada, o '' si el usuario canceló. */
   saveText(suggestedName: string, content: string): Promise<string>
@@ -125,6 +137,8 @@ export interface Backend {
   listCompose(): Promise<ComposeProject[]>
   composeAction(project: string, action: ComposeActionName): Promise<void>
   startComposeLogs(project: string, tail: number): Promise<string>
+  openProjectFolder(project: string): Promise<void>
+  openProjectTerminal(project: string): Promise<void>
   listServices(scope: Scope): Promise<ServiceUnit[]>
   serviceAction(scope: Scope, unit: string, action: ServiceActionName): Promise<void>
   startServiceLogs(scope: Scope, unit: string, tail: number): Promise<string>
@@ -161,13 +175,18 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     terminate: (pid) => b.Terminate(pid),
     kill: (pid) => b.Kill(pid),
     alive: (pid) => b.Alive(pid),
+    searchProcesses: (q) => b.SearchProcesses(q),
+    togglePin: (k, id) => b.TogglePin(k, id),
     onSnapshot: (cb) => rt.EventsOn(SNAPSHOT_EVENT, cb),
     onSnapshotError: (cb) => rt.EventsOn(SNAPSHOT_ERROR_EVENT, cb),
     quit: () => void b.Quit(),
     dockerRefresh: () => b.DockerRefresh(),
+    listContainers: () => b.ListContainers(),
     diagnoseContainer: (id) => b.DiagnoseContainer(id),
+    revealContainerEnv: (id, name) => b.RevealContainerEnv(id, name),
     containerAction: (id, a) => b.ContainerAction(id, a),
     openTerminal: (id) => b.OpenTerminal(id),
+    openUrl: (u) => b.OpenURL(u),
     copyText: (t) => b.CopyText(t),
     saveText: (n, c) => b.SaveText(n, c),
     startLogs: (id, tail) => b.StartLogs(id, tail),
@@ -191,6 +210,8 @@ function wailsBackend(b: Bound, rt: WailsRuntime): Backend {
     listCompose: () => b.ListCompose(),
     composeAction: (p, a) => b.ComposeAction(p, a),
     startComposeLogs: (p, tail) => b.StartComposeLogs(p, tail),
+    openProjectFolder: (p) => b.OpenProjectFolder(p),
+    openProjectTerminal: (p) => b.OpenProjectTerminal(p),
     listServices: (sc) => b.ListServices(sc),
     serviceAction: (sc, u, a) => b.ServiceAction(sc, u, a),
     startServiceLogs: (sc, u, tail) => b.StartServiceLogs(sc, u, tail),
@@ -262,6 +283,8 @@ function mockBackend(): Backend {
       await delay(undefined)
     },
     alive: async (pid) => pid % 2 === 0 && m.killed.has(pid), // los pares "se resisten" a SIGTERM
+    searchProcesses: async (q) => m.searchProcesses(q),
+    togglePin: async (k, id) => m.togglePin(k, id),
     onSnapshot: (cb) => {
       subs.add(cb)
       return () => subs.delete(cb)
@@ -269,9 +292,15 @@ function mockBackend(): Backend {
     onSnapshotError: () => () => {},
     quit: async () => console.info('[mock] quit'),
     dockerRefresh: async () => dk.refresh(),
+    listContainers: async () => dk.containers(),
     diagnoseContainer: (id) => delay(undefined).then(() => dk.diagnose(id)),
+    revealContainerEnv: (id, name) => delay(undefined).then(() => dk.revealEnv(id, name)),
     containerAction: (id, a) => dk.action(id, a),
     openTerminal: async (id) => console.info('[mock] terminal', id),
+    openUrl: async (u) => {
+      console.info('[mock] openUrl', u)
+      if (typeof window !== 'undefined') window.open(u, '_blank', 'noopener,noreferrer')
+    },
     copyText: async (t) => void navigator.clipboard?.writeText(t).catch(() => {}),
     saveText: async (n) => `/home/usuario/${n}`,
     startLogs: async (id) => dk.startLogs(id),
@@ -295,6 +324,8 @@ function mockBackend(): Backend {
     listCompose: async () => dk.compose(),
     composeAction: async (p, a) => dk.composeAction(p, a),
     startComposeLogs: async (p) => dk.startLogs(p),
+    openProjectFolder: async (p) => console.info('[mock] openProjectFolder', p),
+    openProjectTerminal: async (p) => console.info('[mock] openProjectTerminal', p),
     listServices: async (sc) => sv.list(sc),
     serviceAction: (sc, u, a) => sv.action(sc, u, a),
     startServiceLogs: async (_sc, u) => sv.logs(u),

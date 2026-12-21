@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,13 +29,16 @@ const (
 )
 
 // Platform son las operaciones del sistema que dependen del entorno gráfico
-// (diálogos, portapapeles, emulador de terminal). main.go las implementa con Wails.
+// (diálogos, portapapeles, emulador de terminal, navegador). main.go las implementa con Wails.
 type Platform interface {
 	SaveText(suggestedName, content string) (path string, err error)
 	CopyText(text string) error
 	// OpenTerminal ejecuta argv en un emulador de terminal. argv va separado:
 	// nunca se concatena en una cadena de shell.
 	OpenTerminal(argv []string) error
+	OpenDirTerminal(dir string) error
+	OpenFolder(dir string) error
+	OpenURL(rawURL string) error
 }
 
 type dockerState struct {
@@ -308,6 +313,49 @@ func (b *Bridge) OpenTerminal(id string) error {
 	return d.plat.OpenTerminal(terminalArgv(runtime.GOOS, id, probe))
 }
 
+func (b *Bridge) ListContainers() ([]ContainerDTO, error) {
+	d := b.s.docker
+	if d == nil {
+		return nil, errDockerOff
+	}
+	ctx, cancel := context.WithTimeout(b.s.rootCtx(), 5*time.Second)
+	defer cancel()
+	list, err := d.client.Containers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return toContainerDTOs(list), nil
+}
+
+func (b *Bridge) RevealContainerEnv(id, name string) (string, error) {
+	s := b.s
+	if s.docker == nil {
+		return "", errDockerOff
+	}
+	if !dockerx.ValidID(id) {
+		return "", fmt.Errorf("identificador de contenedor no válido: %q", id)
+	}
+	if name == "" {
+		return "", errors.New("nombre de variable vacío")
+	}
+	client, ok := s.docker.client.(containerDiagnoser)
+	if !ok {
+		return "", errors.New("este cliente de Docker no ofrece diagnósticos")
+	}
+	ctx, cancel := context.WithTimeout(s.rootCtx(), 10*time.Second)
+	defer cancel()
+	result, err := client.Diagnose(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	for _, v := range result.Env {
+		if v.Name == name {
+			return v.Value, nil
+		}
+	}
+	return "", fmt.Errorf("variable %q no encontrada", name)
+}
+
 func (b *Bridge) CopyText(text string) error {
 	if d := b.s.docker; d != nil {
 		return d.plat.CopyText(text)
@@ -320,6 +368,23 @@ func (b *Bridge) SaveText(suggestedName, content string) (string, error) {
 		return d.plat.SaveText(suggestedName, content)
 	}
 	return "", errDockerOff
+}
+
+// OpenURL abre una URL http/https validada en el navegador del sistema.
+func (b *Bridge) OpenURL(rawURL string) error {
+	d := b.s.docker
+	if d == nil || d.plat == nil {
+		return errDockerOff
+	}
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" || strings.ContainsAny(trimmed, " \t\r\n") {
+		return fmt.Errorf("URL no válida: %q", rawURL)
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("solo se permiten direcciones http o https válidas: %q", rawURL)
+	}
+	return d.plat.OpenURL(u.String())
 }
 
 // StartLogs abre un flujo de logs y devuelve su identificador. Las líneas

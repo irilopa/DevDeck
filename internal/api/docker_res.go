@@ -526,6 +526,36 @@ func (b *Bridge) StartComposeLogs(project string, tail int) (string, error) {
 	})
 }
 
+// OpenProjectFolder abre el directorio de trabajo de un proyecto Compose en el gestor de archivos.
+func (b *Bridge) OpenProjectFolder(project string) error {
+	_, p, err := b.composeProject(project)
+	if err != nil {
+		return err
+	}
+	if p.WorkingDir == "" {
+		return fmt.Errorf("el proyecto %q no indica directorio de trabajo", p.Name)
+	}
+	if b.s.docker == nil || b.s.docker.plat == nil {
+		return errDockerOff
+	}
+	return b.s.docker.plat.OpenFolder(p.WorkingDir)
+}
+
+// OpenProjectTerminal abre un terminal del sistema en el directorio de trabajo de un proyecto Compose.
+func (b *Bridge) OpenProjectTerminal(project string) error {
+	_, p, err := b.composeProject(project)
+	if err != nil {
+		return err
+	}
+	if p.WorkingDir == "" {
+		return fmt.Errorf("el proyecto %q no indica directorio de trabajo", p.Name)
+	}
+	if b.s.docker == nil || b.s.docker.plat == nil {
+		return errDockerOff
+	}
+	return b.s.docker.plat.OpenDirTerminal(p.WorkingDir)
+}
+
 func (s *Service) rootCtx() context.Context {
 	s.mu.Lock()
 	defer s.mu.Unlock()
