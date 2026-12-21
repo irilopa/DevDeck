@@ -45,13 +45,13 @@
   <div class="foot">
     <button type="button" class="item util" aria-label={t('cmd.open')} title={t('cmd.open')} onclick={onpalette}>
       <Icon name="command" size={18} />
-      <span class="label">{t('cmd.title')}</span>
-      <kbd class="kbd num">Ctrl+K</kbd>
+      <span class="label">{t('cmd.short')}</span>
+      <kbd class="kbd">Ctrl+K</kbd>
     </button>
     <button type="button" class="item util" aria-label={t('keys.open')} title={t('keys.open')} onclick={onshortcuts}>
       <Icon name="keyboard" size={18} />
-      <span class="label">{t('keys.title')}</span>
-      <kbd class="kbd num">?</kbd>
+      <span class="label">{t('keys.short')}</span>
+      <kbd class="kbd">?</kbd>
     </button>
   </div>
 </aside>
@@ -62,7 +62,7 @@
     padding: 22px 12px;
     background: var(--rail);
     border-inline-end: 1px solid var(--outline);
-    inline-size: 188px;
+    inline-size: 204px;
     flex: none;
   }
   .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 17px; border-block-end: 1px solid var(--outline); }
@@ -88,10 +88,13 @@
 
   .foot { margin-block-start: auto; display: grid; gap: 4px; padding-block-start: 12px; border-block-start: 1px solid var(--outline); }
   .util { font-size: var(--fs-caption); gap: 8px; padding-inline: 10px; }
-  .util .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .util .label { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .kbd {
-    padding: 1px 5px; font-size: 10px; color: var(--text-muted);
-    background: var(--surface); border: 1px solid var(--outline); border-radius: 4px;
+    flex: none;
+    padding: 2px 6px; font-family: var(--font-num); font-size: 10.5px; line-height: 1.2;
+    color: var(--text-muted);
+    background: var(--surface); border: 1px solid var(--outline-strong); border-radius: 5px;
+    box-shadow: inset 0 -1px 0 var(--outline);
   }
 
   @media (max-width: 820px) {
