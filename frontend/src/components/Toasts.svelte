@@ -18,8 +18,8 @@
   .toasts { position: fixed; inset-block-end: 16px; inset-inline-end: 16px; display: grid; gap: 8px; z-index: 10; max-inline-size: min(420px, calc(100vw - 32px)); }
   .toast {
     padding: 12px 16px;
-    background: var(--surface-raised); border: 1px solid var(--danger); border-radius: var(--radius-s);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+    background: var(--surface); border: 1px solid var(--danger); border-radius: var(--radius-s);
+    box-shadow: var(--shadow-pop);
   }
   .toast.info { border-color: var(--outline-strong); }
   .toast.warning { border-color: var(--warn); }

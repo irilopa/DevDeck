@@ -44,6 +44,7 @@ const es = {
   'dash.load.15': '15 min',
   'dash.disks': 'Discos',
   'dash.disks.empty': 'No se detectaron discos',
+  'dash.procs': 'Procesos',
   'dash.top.cpu': 'Procesos por CPU',
   'dash.top.mem': 'Procesos por RAM',
   'dash.top.empty': 'Sin datos de procesos',
@@ -62,6 +63,7 @@ const es = {
   'col.process': 'Proceso',
   'col.cpu': 'CPU',
   'col.ram': 'RAM',
+  'col.cpuRam': 'CPU · RAM',
   'col.action': 'Acción',
 
   'proc.end': 'Terminar',
@@ -482,6 +484,7 @@ const es = {
   'pin.kind.service': 'Servicio',
   'dash.proc.search': 'Buscar procesos del sistema',
   'dash.proc.search.ph': 'Buscar proceso por nombre, comando o PID…',
+  'dash.proc.result.one': '1 proceso encontrado',
   'dash.proc.results': '{0} procesos encontrados',
   'dash.proc.nomatch': 'Ningún proceso coincide con «{0}».',
   'dash.proc.cmd': 'Comando',
@@ -517,6 +520,7 @@ const es = {
 
   // Paleta de comandos y atajos
   'cmd.open': 'Paleta de comandos (Ctrl+K)',
+  'cmd.short': 'Comandos',
   'cmd.title': 'Paleta de comandos',
   'cmd.search.ph': 'Escribe un comando, contenedor, puerto, servicio o pestaña…',
   'cmd.empty': 'No hay acciones que coincidan.',
@@ -539,6 +543,7 @@ const es = {
   'cmd.act.refresh': 'Actualizar pestaña actual',
 
   'keys.title': 'Atajos de teclado',
+  'keys.short': 'Atajos',
   'keys.open': 'Ver atajos de teclado (?)',
   'keys.palette': 'Abrir paleta de comandos',
   'keys.find': 'Buscar en la pestaña actual',

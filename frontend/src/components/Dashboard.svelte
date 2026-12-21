@@ -18,6 +18,7 @@
 
   const cap = $derived(snap?.historyLen ?? 120)
   const secs = $derived((snap?.intervalSec ?? 2) * cap)
+  const timeLabels = $derived<[string, string]>([t('dash.window', secs / 60), t('dash.now')])
   const fmtLoad = (l: number) => l.toFixed(2)
 
   let procQuery = $state('')
@@ -150,6 +151,8 @@
 {/if}
 
 {#if snap}
+  {@const cpuLevel = level(snap.cpuTotal)}
+  {@const memLevel = level(snap.mem.usedPercent)}
   <div class="dash">
     <div class="grid">
       <section class="card cpu" aria-labelledby="h-cpu">
@@ -157,12 +160,11 @@
           <h2 id="h-cpu">{t('dash.cpu')}</h2>
           <span class="caption">{t('dash.cpu.sub', snap.cpuCores.length, snap.load.map(fmtLoad).join(' · '))}</span>
         </div>
-        <p class="big num" class:danger={level(snap.cpuTotal) === 'danger'}>{percent(snap.cpuTotal)}</p>
+        <p class="big num" class:warn={cpuLevel === 'warn'} class:danger={cpuLevel === 'danger'}>
+          <span>{Math.round(snap.cpuTotal)}</span><span class="unit">%</span>
+        </p>
         <div class="plot hero">
-          <Chart data={snap.history.cpu} capacity={cap} color="var(--series-cpu)" axis={percent} emphasis label={t('dash.chart.cpu', percent(snap.cpuTotal), secs)} />
-        </div>
-        <div class="chart-time num caption" aria-hidden="true">
-          <span>{t('dash.window', secs / 60)}</span><span>{t('dash.now')}</span>
+          <Chart data={snap.history.cpu} capacity={cap} color="var(--series-cpu)" axis={percent} emphasis {timeLabels} label={t('dash.chart.cpu', percent(snap.cpuTotal), secs)} />
         </div>
         <div class="pad cores">
           <p class="caption cores-title">{t('dash.cores')}</p>
@@ -173,13 +175,13 @@
       <section class="card mem" aria-labelledby="h-mem">
         <div class="card-head">
           <h2 id="h-mem">{t('dash.mem')}</h2>
-          <span class="caption num">{percent(snap.mem.usedPercent)}</span>
+          <span class="caption num pct-val {memLevel}">{percent(snap.mem.usedPercent)}</span>
         </div>
         <div class="pad mem-value">
           <p class="metric num">{bytes(snap.mem.used)} <span class="muted of">/ {bytes(snap.mem.total)}</span></p>
         </div>
         <div class="plot mid">
-          <Chart data={snap.history.mem} capacity={cap} color="var(--series-mem)" label={t('dash.chart.mem', percent(snap.mem.usedPercent), secs)} />
+          <Chart data={snap.history.mem} capacity={cap} color="var(--series-mem)" {timeLabels} label={t('dash.chart.mem', percent(snap.mem.usedPercent), secs)} />
         </div>
         <dl class="pad stats">
           <div><dt class="caption">{t('dash.mem.available')}</dt><dd class="num">{bytes(snap.mem.available)}</dd></div>
@@ -188,16 +190,17 @@
       </section>
 
       <div class="readouts">
-        <section class="readout" aria-labelledby="h-swap">
+        <section class="readout swap-card" aria-labelledby="h-swap">
           <div class="readout-head">
             <h2 id="h-swap">{t('dash.swap')}</h2>
-            {#if snap.swap.total > 0}<span class="caption num">{percent(snap.swap.usedPercent)}</span>{/if}
+            {#if snap.swap.total > 0}<span class="caption num pct-val {level(snap.swap.usedPercent)}">{percent(snap.swap.usedPercent)}</span>{/if}
           </div>
-          <div class="readout-body">
+          <div class="readout-body swap-body">
             {#if snap.swap.total === 0}
               <p class="muted">{t('dash.swap.none')}</p>
             {:else}
               <p class="readout-value num">{bytes(snap.swap.used)} <span class="muted of">/ {bytes(snap.swap.total)}</span></p>
+              <Meter value={snap.swap.usedPercent} label={t('dash.swap')} />
             {/if}
           </div>
           {#if snap.swap.total > 0}
@@ -223,10 +226,11 @@
           <div class="readout-head"><h2 id="h-disks">{t('dash.disks')}</h2></div>
           <ul class="disk-list">
             {#each snap.disks as d (d.mount)}
+              {@const dl = level(d.usedPercent)}
               <li>
                 <div class="disk-row">
                   <span class="num mount" title={d.device}>{d.mount}</span>
-                  <span class="caption num">{percent(d.usedPercent)}</span>
+                  <span class="caption num disk-pct {dl}">{percent(d.usedPercent)}</span>
                 </div>
                 <Meter value={d.usedPercent} label={d.mount} />
                 <p class="disk-space caption num">{bytes(d.used)} / {bytes(d.total)}</p>
@@ -238,35 +242,42 @@
         </section>
       </div>
 
-      <section class="proc-search" aria-label={t('dash.proc.search')}>
-        <label class="field">
-          <Icon name="search" size={16} />
-          <input type="search" bind:this={procSearchEl} bind:value={procQuery} placeholder={t('dash.proc.search.ph')} aria-label={t('dash.proc.search')} />
-          {#if procResults}
-            <span class="caption num">{t('dash.proc.results', procResults.length)}</span>
-          {/if}
-        </label>
-      </section>
+      <section class="procs-section" aria-labelledby="h-procs-sec">
+        <div class="procs-section-head">
+          <h2 id="h-procs-sec">{t('dash.procs')}</h2>
+          <label class="field proc-field">
+            <Icon name="search" size={16} />
+            <input type="search" bind:this={procSearchEl} bind:value={procQuery} placeholder={t('dash.proc.search.ph')} aria-label={t('dash.proc.search')} />
+            {#if procResults}
+              <span class="caption num">{procResults.length}</span>
+            {/if}
+          </label>
+        </div>
 
-      {#if procQuery.trim() && procResults}
-        <section class="procs proc-matches" aria-labelledby="h-psearch">
-          <div class="process-head"><h2 id="h-psearch">{t('dash.proc.results', procResults.length)}</h2></div>
-          {#if procResults.length}
-            <div class="process-table"><ProcessTable caption={t('dash.proc.search')} rows={procResults} metric="both" onend={endProcess} /></div>
+        <div class="procs-grid">
+          {#if procQuery.trim() && procResults}
+            <section class="procs proc-matches" aria-labelledby="h-psearch">
+              <div class="process-head">
+                <h3 id="h-psearch">{procResults.length === 1 ? t('dash.proc.result.one') : t('dash.proc.results', procResults.length)}</h3>
+              </div>
+              {#if procResults.length}
+                <div class="process-table"><ProcessTable caption={t('dash.proc.search')} rows={procResults} metric="both" onend={endProcess} /></div>
+              {:else}
+                <p class="muted no-proc">{t('dash.proc.nomatch', procQuery.trim())}</p>
+              {/if}
+            </section>
           {:else}
-            <p class="muted no-proc">{t('dash.proc.nomatch', procQuery.trim())}</p>
+            <section class="procs" aria-labelledby="h-pc">
+              <div class="process-head"><h3 id="h-pc">{t('dash.top.cpu')}</h3></div>
+              <div class="process-table"><ProcessTable caption={t('dash.top.cpu')} rows={snap.topCpu} metric="cpu" onend={endProcess} /></div>
+            </section>
+            <section class="procs" aria-labelledby="h-pm">
+              <div class="process-head"><h3 id="h-pm">{t('dash.top.mem')}</h3></div>
+              <div class="process-table"><ProcessTable caption={t('dash.top.mem')} rows={snap.topMem} metric="ram" onend={endProcess} /></div>
+            </section>
           {/if}
-        </section>
-      {:else}
-        <section class="procs" aria-labelledby="h-pc">
-          <div class="process-head"><h2 id="h-pc">{t('dash.top.cpu')}</h2></div>
-          <div class="process-table"><ProcessTable caption={t('dash.top.cpu')} rows={snap.topCpu} metric="cpu" onend={endProcess} /></div>
-        </section>
-        <section class="procs" aria-labelledby="h-pm">
-          <div class="process-head"><h2 id="h-pm">{t('dash.top.mem')}</h2></div>
-          <div class="process-table"><ProcessTable caption={t('dash.top.mem')} rows={snap.topMem} metric="ram" onend={endProcess} /></div>
-        </section>
-      {/if}
+        </div>
+      </section>
     </div>
   </div>
 {/if}
@@ -282,6 +293,7 @@
     margin-block-end: var(--gap);
     padding: 10px 14px;
     background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
   }
   .pins-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   .pins-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -291,6 +303,7 @@
     background: var(--surface-raised); color: var(--text);
     border: 1px solid var(--outline); border-radius: var(--radius-s);
     font: inherit; font-size: var(--fs-caption); cursor: pointer;
+    transition: border-color 120ms var(--ease), background 120ms var(--ease);
   }
   .pin-chip:hover { border-color: var(--control-accent); background: var(--accent-soft); }
   .pname { font-weight: 600; }
@@ -301,8 +314,14 @@
 
   .dash { container-type: inline-size; container-name: dash; }
   .grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
-  .proc-search, .proc-matches { grid-column: 1 / -1; }
-  .no-proc { padding: 12px 8px; }
+  .procs-section { grid-column: 1 / -1; display: grid; gap: 12px; margin-block-start: 4px; }
+  .procs-section-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px 16px;
+  }
+  .procs-section-head h2 { font-size: var(--fs-title); font-weight: 650; }
+  .proc-field { inline-size: 100%; max-inline-size: 380px; }
+  .procs-grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
   @container dash (min-width: 580px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cpu, .mem, .readouts { grid-column: 1 / -1; }
@@ -311,34 +330,76 @@
     .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .cpu { grid-column: span 4; }
     .mem { grid-column: span 2; }
-    .procs { grid-column: span 3; }
+    .procs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .proc-matches { grid-column: 1 / -1; }
   }
+  @media (max-width: 580px) {
+    .proc-field { max-inline-size: none; }
+  }
 
-  .card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); overflow: clip; min-inline-size: 0; }
+  .card {
+    display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+    overflow: clip; min-inline-size: 0;
+  }
   .cpu { border-color: color-mix(in oklab, var(--series-cpu) 38%, var(--outline)); }
   .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 15px var(--pad) 0; }
   h2 { font-size: 0.9rem; font-weight: 650; }
   .pad { padding: 12px var(--pad) var(--pad); }
-  .procs { min-inline-size: 0; border-block-start: 1px solid var(--outline-strong); }
-  .process-head { padding: 11px 8px 4px; }
-  .process-table { min-inline-size: 0; }
-  .readouts { display: grid; background: var(--surface); border-block: 1px solid var(--outline); }
-  .readout { min-inline-size: 0; padding: 10px 14px; }
+
+  .pct-val.warn, .disk-pct.warn { color: var(--warn); font-weight: 650; }
+  .pct-val.danger, .disk-pct.danger { color: var(--danger); font-weight: 650; }
+
+  .procs {
+    min-inline-size: 0;
+    background: var(--surface);
+    border: 1px solid var(--outline);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+    overflow: clip;
+  }
+  .process-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px;
+    border-block-end: 1px solid var(--outline);
+  }
+  .process-head h3 { font-size: 0.9rem; font-weight: 650; }
+  .process-table { min-inline-size: 0; overflow-x: auto; }
+  .no-proc { padding: 20px 16px; }
+
+  .readouts {
+    display: grid;
+    background: var(--surface);
+    border: 1px solid var(--outline);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+    overflow: clip;
+  }
+  .readout { min-inline-size: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
   .readout + .readout { border-block-start: 1px solid var(--outline); }
-  .readout-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-block-end: 4px; }
-  .readout-body { display: grid; gap: 3px; }
+  .readout-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .readout-body { display: grid; gap: 4px; }
+  .swap-card { justify-content: space-between; gap: 10px; }
+  .swap-body { gap: 8px; }
   @container dash (min-width: 640px) {
-    .readouts { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.3fr); }
+    .readouts { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr) minmax(0, 1.3fr); }
     .readout + .readout { border-block-start: 0; border-inline-start: 1px solid var(--outline); }
   }
 
   .plot { position: relative; }
-  .plot.hero { block-size: clamp(90px, 15dvh, 140px); margin-inline: var(--pad); }
-  .chart-time { display: flex; justify-content: space-between; margin: 5px var(--pad) 8px calc(var(--pad) + 46px); }
-  .plot.mid { flex: 1; min-block-size: 104px; margin-inline: var(--pad); }
-  .plot.low { block-size: 35px; margin-block-start: 3px; }
-  .big { margin: 8px var(--pad) 4px; color: var(--series-cpu); font-size: clamp(2.35rem, 1.65rem + 2.2vw, 3.4rem); font-weight: 550; line-height: 1.06; letter-spacing: -0.065em; }
+  .plot.hero { block-size: clamp(112px, 17dvh, 162px); margin-inline: var(--pad); margin-block-end: 12px; }
+  .plot.mid { flex: 1; min-block-size: 124px; margin-inline: var(--pad); margin-block-end: 12px; }
+  .plot.low { block-size: 40px; margin-block-start: auto; }
+  .big {
+    display: inline-flex; align-items: baseline; gap: 4px;
+    margin: 8px var(--pad) 6px;
+    color: var(--series-cpu);
+    font-size: clamp(2.35rem, 1.65rem + 2.2vw, 3.25rem);
+    font-weight: 550; line-height: 1.06; letter-spacing: -0.04em;
+  }
+  .big .unit { font-size: 0.58em; font-weight: 500; opacity: 0.85; }
+  .big.warn { color: var(--warn); }
   .big.danger { color: var(--danger); }
   .metric { font-size: var(--fs-metric-s); font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
   .readout-value { font-size: var(--fs-title); font-weight: 600; }
@@ -349,11 +410,11 @@
 
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr)); gap: 12px; border-block-start: 1px solid var(--outline); }
   dd { margin: 0; font-size: var(--fs-body); }
-  .load-title { margin-block-start: 3px; }
+  .load-title { margin-block-start: 4px; }
   .load { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .load div { display: flex; flex-direction: column-reverse; }
 
-  .disk-list { display: grid; gap: 6px; }
+  .disk-list { display: grid; gap: 8px; }
   .disk-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-block-end: 2px; }
   .disk-space { margin-block-start: 2px; overflow-wrap: anywhere; }
   .mount { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
