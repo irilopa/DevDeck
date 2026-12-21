@@ -54,7 +54,9 @@ empaquetadas: la app funciona sin red.
 
 ## Interacción y accesibilidad
 - Objetivos pulsables ≥ 44 px. Foco visible con anillo de 2 px en todo control.
-- Confirmaciones con `<dialog>` nativo: la acción segura (Cancelar) lleva el foco inicial.
+- Confirmaciones, paleta de comandos (`Ctrl+K`) y ayuda de atajos (`?`) con `<dialog>` nativo: en confirmaciones, la acción segura (Cancelar) lleva el foco inicial; la paleta se navega por completo con flechas, `Enter` y `Esc`.
+- Los elementos fijados (`pin`) se destacan con un tinte suave del acento y aparecen al principio de sus listas y en la franja compacta de accesos rápidos del Dashboard.
+- En el visor de logs, las secuencias de color ANSI se traducen a tokens semánticos del tema (sin inyectar HTML crudo) para conservar contraste WCAG AA en modo oscuro y claro.
 - Las gráficas son `role="img"` con una descripción textual del valor actual.
 - El punto de actividad es estático. `prefers-reduced-motion` desactiva las animaciones decorativas.
 

@@ -23,4 +23,22 @@ Place Go `TestXxx` functions in colocated `*_test.go` files and Bun tests in col
 
 ## Commit & Pull Request Guidelines
 
-Follow the history's short Spanish subjects that name the affected features, such as `Fase 6: servicios systemd, entorno, ajustes, alertas y bandeja`. In pull requests, summarize the behavior change and checks run, link the related issue when available, and attach screenshots for visible changes.
+- Escribe todos los mensajes de commit siguiendo el estándar de Git (**Conventional Commits**) en español: `<tipo>(<alcance opcional>): <descripción breve en imperativo>` (asunto ≤ 72 caracteres, sin punto final). Tipos habituales: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`, `style`.
+  - Ejemplos: `feat(docker): añade puertos clicables en contenedores`, `fix(netmon): corrige clasificación Winsock2 en Windows`, `docs(agents): añade reglas para agentes de IA`.
+  - Si se necesita más detalle, separa el cuerpo con una línea en blanco explicando el *qué* y el *por qué*.
+- En los pull requests, resume el cambio de comportamiento y las comprobaciones ejecutadas, enlaza la incidencia relacionada cuando exista y adjunta capturas para cambios visuales.
+
+## Documentation Standards (GitHub)
+
+- Toda la documentación del repositorio (`README.md`, `CONTRIBUTING.md`, `DESIGN.md`, `SECURITY.md`, plantillas en `.github/` y comentarios de PR) debe escribirse en español siguiendo el estándar de **GitHub Flavored Markdown (GFM)**.
+- Usa encabezados jerárquicos claros, tablas para comparativas o comandos, bloques de código cercados con su lenguaje, enlaces relativos a ficheros del repositorio y alertas de GitHub (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) cuando corresponda.
+- Mantén la documentación sincronizada cuando cambien comandos, atajos, arquitectura o requisitos.
+
+## Prohibited Destructive Changes
+
+> [!CAUTION]
+> Los agentes de IA tienen **estrictamente prohibido** realizar cambios destructivos sin autorización explícita y previa del usuario.
+
+- Prohibido reescribir o destruir historial o estado de Git (`git push --force`, `git push --force-with-lease`, `git reset --hard`, `git checkout --`, `git clean -fd`, borrar ramas o etiquetas remotas).
+- Prohibido eliminar archivos, directorios, pruebas, configuraciones o datos persistentes de forma destructiva, así como ejecutar comandos destructivos sobre el sistema o sobre Docker (`rm -rf`, `docker system prune`, borrado forzado de contenedores/volúmenes).
+- Prohibido introducir cambios que rompan compatibilidad (API, configuración del usuario o contratos existentes) o descartar trabajo del usuario sin pedir confirmación explícita antes.
