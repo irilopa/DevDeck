@@ -31,6 +31,8 @@ DevDeck reúne supervisión del sistema, operación de Docker, diagnósticos de 
 - [Seguridad y privacidad](#seguridad-y-privacidad)
 - [Decisiones de diseño](#decisiones-de-diseño)
 - [Problemas frecuentes](#problemas-frecuentes)
+- [Documentación](#documentación)
+- [Decisiones de diseño](#decisiones-de-diseño)
 - [Limitaciones conocidas](#limitaciones-conocidas)
 - [Contribuir](#contribuir)
 - [Licencia](#licencia)
@@ -155,6 +157,18 @@ La bandeja usa StatusNotifierItem. En GNOME necesita la extensión *AppIndicator
 - **Al reiniciar un servicio no aparece la ventana de contraseña:** tu sesión no tiene agente polkit (`polkit-gnome-authentication-agent-1` o el de tu escritorio).
 - **No llegan notificaciones:** instala `libnotify-bin`.
 - **Pantalla en blanco:** comprueba que está instalado `libwebkit2gtk-4.1-0`.
+
+## Documentación
+
+La documentación detallada vive en [`docs/`](docs/README.md):
+
+| Guía | Contenido |
+| --- | --- |
+| [`docs/GUIA_USO.md`](docs/GUIA_USO.md) | Flujos diarios: paleta `Ctrl+K`, fijados, puertos clicables, visor de logs y `config.json`. |
+| [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) | Arquitectura Go + Wails v2 + Svelte 5, mapa de paquetes, ciclo de muestreo y mocks. |
+| [`docs/API_BRIDGE.md`](docs/API_BRIDGE.md) | Contrato completo de `internal/api.Bridge` y catálogo de eventos push. |
+| [`docs/SEGURIDAD_Y_DESPLIEGUE.md`](docs/SEGURIDAD_Y_DESPLIEGUE.md) | Modelo de seguridad, empaquetado `.deb`/NSIS y pipelines de GitHub Actions. |
+| [`DESIGN.md`](DESIGN.md) | Sistema visual, temas claro/oscuro, tipografía y accesibilidad WCAG AA. |
 
 ## Decisiones de diseño
 
