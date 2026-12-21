@@ -15,6 +15,8 @@ import (
 	"github.com/docker/docker/api/types/events"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
+
+	"github.com/ivan/devdeck/internal/devenv"
 )
 
 // SDK implementa Client sobre el daemon real. DOCKER_HOST y el resto de
@@ -139,6 +141,9 @@ func (s *SDK) Diagnose(ctx context.Context, id string) (ContainerDiagnosis, erro
 			})
 		}
 		sort.Slice(result.Networks, func(i, j int) bool { return result.Networks[i].Network < result.Networks[j].Network })
+	}
+	if info.Config != nil && len(info.Config.Env) > 0 {
+		result.Env = devenv.Env(info.Config.Env)
 	}
 	switch state.Status {
 	case container.StateExited, container.StateDead, container.StateRestarting:

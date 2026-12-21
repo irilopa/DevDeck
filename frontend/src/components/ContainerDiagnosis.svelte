@@ -1,8 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { t, type Key } from '../lib/i18n'
+  import { errText } from '../lib/resource.svelte'
   import { backend } from '../lib/session'
-  import type { Container, ContainerDiagnosis as Diagnosis } from '../lib/types'
+  import { maskValue } from '../lib/svcutil'
+  import { toast } from '../lib/toast.svelte'
+  import type { Container, ContainerDiagnosis as Diagnosis, EnvVar } from '../lib/types'
   import Icon from './Icon.svelte'
 
   let { container, onclose, onlogs }: {
@@ -14,6 +17,9 @@
   let dialog: HTMLDialogElement
   let details = $state<Diagnosis>()
   let error = $state('')
+  let envQuery = $state('')
+  let shown = $state<Record<string, boolean>>({})
+  let revealed = $state<Record<string, string>>({})
   const titleId = $props.id()
   const healthLabels: Record<string, Key> = {
     healthy: 'diagnosis.health.healthy',
@@ -21,6 +27,10 @@
     starting: 'diagnosis.health.starting',
     none: 'diagnosis.health.none',
   }
+
+  const envVisible = $derived(
+    (details?.env ?? []).filter((v) => !envQuery.trim() || v.name.toLowerCase().includes(envQuery.trim().toLowerCase())),
+  )
 
   onMount(() => {
     dialog.showModal()
@@ -37,6 +47,43 @@
 
   function stateLabel(state: string) {
     return t(`state.${state}` as Key) ?? state
+  }
+
+  async function resolveEnv(v: EnvVar): Promise<string> {
+    if (!v.secret) return v.value
+    if (v.name in revealed) return revealed[v.name]
+    const val = await backend.revealContainerEnv(container.id, v.name)
+    revealed[v.name] = val
+    return val
+  }
+
+  async function toggleSecret(v: EnvVar) {
+    if (shown[v.name]) {
+      shown[v.name] = false
+      return
+    }
+    try {
+      await resolveEnv(v)
+      shown[v.name] = true
+    } catch (e) {
+      toast(errText(e))
+    }
+  }
+
+  async function copyEnv(v: EnvVar) {
+    try {
+      const val = await resolveEnv(v)
+      await backend.copyText(val)
+      toast(t('env.copied', v.name), 2500, 'info')
+    } catch (e) {
+      toast(errText(e))
+    }
+  }
+
+  function displayEnv(v: EnvVar): string {
+    if (!v.secret) return v.value
+    if (shown[v.name]) return revealed[v.name] ?? ''
+    return maskValue(revealed[v.name] || '••••••••••••')
   }
 
   const fmtDate = new Intl.DateTimeFormat('es', { dateStyle: 'short', timeStyle: 'medium' })
@@ -102,6 +149,34 @@
         </ul>
       </div>
     {/if}
+    {#if details.env?.length}
+      <div class="extra">
+        <div class="env-head">
+          <p class="caption">{t('diagnosis.env')} ({details.env.length})</p>
+          {#if details.env.length > 4}
+            <input class="env-filter" type="search" bind:value={envQuery} placeholder={t('diagnosis.env.search')} aria-label={t('diagnosis.env.search')} />
+          {/if}
+        </div>
+        <ul class="env-list num">
+          {#each envVisible as v (v.name)}
+            <li class="env-row">
+              <span class="env-name">{v.name}</span>
+              <span class="env-val" title={v.secret && !shown[v.name] ? t('env.secret') : displayEnv(v)}>{displayEnv(v)}</span>
+              <span class="env-acts">
+                {#if v.secret}
+                  <button type="button" class="btn mini" aria-pressed={!!shown[v.name]} onclick={() => toggleSecret(v)}>{shown[v.name] ? t('env.hide') : t('env.show')}</button>
+                {/if}
+                <button type="button" class="icbtn mini-ic" title={t('env.copy')} aria-label="{t('env.copy')}: {v.name}" onclick={() => copyEnv(v)}>
+                  <Icon name="copy" size={14} />
+                </button>
+              </span>
+            </li>
+          {:else}
+            <li class="muted">{t('res.nomatch')}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     {#if details.healthLog?.length}
       <div class="extra">
         <p class="caption">{t('diagnosis.healthlog')}</p>
@@ -125,7 +200,7 @@
 </dialog>
 
 <style>
-  dialog { inline-size: min(32rem, calc(100% - 24px)); max-block-size: calc(100% - 24px); padding: 22px; background: var(--surface); color: var(--text); border: 1px solid var(--outline-strong); border-radius: var(--radius); overflow: auto; }
+  dialog { inline-size: min(40rem, calc(100% - 24px)); max-block-size: calc(100% - 24px); padding: 22px; background: var(--surface); color: var(--text); border: 1px solid var(--outline-strong); border-radius: var(--radius); overflow: auto; }
   dialog:modal { overscroll-behavior: contain; }
   dialog::backdrop { background: rgb(5 10 16 / 0.72); overflow: hidden; overscroll-behavior: contain; }
   header { margin-block-end: 16px; }
@@ -138,10 +213,20 @@
   .unhealthy { color: var(--danger); }
   .oom { display: flex; align-items: center; gap: 8px; color: var(--warn); margin-block-start: 12px; }
   p.rerr { margin-block-start: 12px; overflow-wrap: anywhere; }
-  .extra { display: grid; gap: 4px; margin-block-start: 12px; }
+  .extra { display: grid; gap: 6px; margin-block-start: 12px; }
   .cmd { display: block; padding: 8px 10px; background: var(--surface-raised); border: 1px solid var(--outline); border-radius: var(--radius-s); font-size: var(--fs-caption); overflow-wrap: anywhere; }
   .meta, .hlogs { display: grid; gap: 4px; padding: 8px 10px; background: var(--surface-raised); border: 1px solid var(--outline); border-radius: var(--radius-s); font-size: var(--fs-caption); overflow-wrap: anywhere; }
   .hlogs li.bad span { color: var(--danger); font-weight: 650; }
+  .env-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .env-filter { padding: 4px 8px; font-size: var(--fs-caption); background: var(--bg); color: var(--text); border: 1px solid var(--outline-input); border-radius: var(--radius-s); inline-size: 170px; }
+  .env-list { display: grid; max-block-size: 210px; overflow: auto; background: var(--surface-raised); border: 1px solid var(--outline); border-radius: var(--radius-s); font-size: var(--fs-caption); }
+  .env-row { display: grid; grid-template-columns: minmax(110px, 0.42fr) minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 10px; border-block-start: 1px solid var(--outline); }
+  .env-row:first-child { border-block-start: 0; }
+  .env-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .env-val { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .env-acts { display: flex; align-items: center; gap: 4px; }
+  .mini { min-block-size: 28px; padding: 0 8px; font-size: 11px; }
+  .mini-ic { min-block-size: 28px; inline-size: 28px; }
   form { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; margin-block-start: 20px; }
   .logs { border-color: color-mix(in oklab, var(--control-accent) 50%, var(--outline)); }
 </style>

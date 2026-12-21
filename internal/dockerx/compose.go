@@ -81,9 +81,11 @@ var projectRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 func ValidProject(n string) bool { return projectRe.MatchString(n) }
 
 // ComposeActions son las únicas operaciones permitidas.
-var ComposeActions = map[string]bool{"up": true, "down": true, "stop": true, "start": true, "restart": true}
+var ComposeActions = map[string]bool{
+	"up": true, "build": true, "pull": true, "down": true, "stop": true, "start": true, "restart": true,
+}
 
-// validate comprueba el proyecto antes de ejecutar nada. up necesita los
+// validate comprueba el proyecto antes de ejecutar nada. up, build y pull necesitan los
 // ficheros de configuración; el resto funciona con solo el nombre del proyecto.
 func (p ComposeProject) validate(needFiles bool) error {
 	if !ValidProject(p.Name) {
@@ -115,7 +117,7 @@ func (p ComposeProject) validate(needFiles bool) error {
 
 // ComposeArgs construye los argumentos (sin shell: cada uno va por separado).
 func ComposeArgs(p ComposeProject, action string, tail int) ([]string, error) {
-	needFiles := action == "up"
+	needFiles := action == "up" || action == "build" || action == "pull"
 	if action != "logs" && !ComposeActions[action] {
 		return nil, fmt.Errorf("acción de compose no permitida: %q", action)
 	}
@@ -132,6 +134,8 @@ func ComposeArgs(p ComposeProject, action string, tail int) ([]string, error) {
 	switch action {
 	case "up":
 		args = append(args, "up", "-d")
+	case "build":
+		args = append(args, "up", "-d", "--build")
 	case "logs":
 		if tail <= 0 {
 			tail = 300

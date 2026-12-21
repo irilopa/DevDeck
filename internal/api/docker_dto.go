@@ -47,6 +47,7 @@ type ContainerDiagnosisDTO struct {
 	HealthLog    []HealthCheckLogDTO `json:"healthLog"`
 	Mounts       []MountSummaryDTO   `json:"mounts"`
 	Networks     []NetIPSummaryDTO   `json:"networks"`
+	Env          []EnvVarDTO         `json:"env"`
 }
 
 func toContainerDiagnosisDTO(d dockerx.ContainerDiagnosis) ContainerDiagnosisDTO {
@@ -62,10 +63,19 @@ func toContainerDiagnosisDTO(d dockerx.ContainerDiagnosis) ContainerDiagnosisDTO
 	for _, n := range d.Networks {
 		nets = append(nets, NetIPSummaryDTO{Network: n.Network, IPv4: n.IPv4, IPv6: n.IPv6})
 	}
+	env := make([]EnvVarDTO, 0, len(d.Env))
+	for _, v := range d.Env {
+		val := v.Value
+		if v.Secret {
+			// Los secretos del contenedor tampoco viajan en claro sin petición explícita.
+			val = ""
+		}
+		env = append(env, EnvVarDTO{Name: v.Name, Value: val, Secret: v.Secret})
+	}
 	return ContainerDiagnosisDTO{
 		State: d.State, Health: d.Health, ExitCode: d.ExitCode, RestartCount: d.RestartCount,
 		OOMKilled: d.OOMKilled, Error: d.Error, StartedAt: d.StartedAt, FinishedAt: d.FinishedAt,
-		Command: d.Command, HealthLog: hlog, Mounts: mounts, Networks: nets,
+		Command: d.Command, HealthLog: hlog, Mounts: mounts, Networks: nets, Env: env,
 	}
 }
 

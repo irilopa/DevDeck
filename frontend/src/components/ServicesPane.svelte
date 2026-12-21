@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { confirmDialog } from '../lib/confirm.svelte'
   import { t, type Key } from '../lib/i18n'
+  import { isPinned, pins, togglePin } from '../lib/pins.svelte'
   import { errText } from '../lib/resource.svelte'
   import { backend } from '../lib/session'
   import { canStart, canStop, canToggleEnable, filterUnits, health, shortName, sortUnits, type SvcFilter } from '../lib/svcutil'
@@ -19,7 +20,7 @@
   let busy = $state<Record<string, ServiceActionName>>({})
   let seq = 0
 
-  const sorted = $derived(units ? sortUnits(units) : null)
+  const sorted = $derived(units ? sortUnits(units, pins.services) : null)
   const visible = $derived(sorted ? filterUnits(sorted, query, filter) : [])
   const active = $derived(units?.filter((u) => ['running', 'exited', 'transition'].includes(health(u))).length ?? 0)
   const failed = $derived(units?.filter((u) => health(u) === 'failed').length ?? 0)
@@ -119,11 +120,12 @@
 {:else}
   <p class="caption count" aria-live="polite">{t('svc.count', sorted.length, active, failed)}</p>
   <div class="rwrap">
-    <ul class="rlist" style="--cols: minmax(0,1fr) 120px 160px 340px" aria-label={t('tab.services')}>
+    <ul class="rlist" style="--cols: minmax(0,1fr) 120px 150px 380px" aria-label={t('tab.services')}>
       {#each visible as u (u.name)}
         {@const h = health(u)}
         {@const b = busy[u.name]}
-        <li class="rrow">
+        {@const pinned = isPinned('services', u.name)}
+        <li class="rrow" class:pinned>
           <div class="id">
             <div class="rname" title={u.name}>{shortName(u.name)}</div>
             <div class="rsub caption" title={u.description}>{u.description}</div>
@@ -132,6 +134,7 @@
           <span class="caption boot">{u.enabled ? t(`svc.enabled.${u.enabled}` as Key) : ''}</span>
           <div class="ractions">
             {#if b}<span class="spinner" role="status" aria-label={t(`svc.act.${b}` as Key)}></span>{/if}
+            <button type="button" class="icbtn pin-btn" class:active={pinned} aria-pressed={pinned} title={pinned ? t('pin.remove') : t('pin.add')} aria-label="{pinned ? t('pin.remove') : t('pin.add')}: {shortName(u.name)}" onclick={() => togglePin('services', u.name)}><Icon name="pin" size={16} /></button>
             <button type="button" class="icbtn" disabled={!!b || !canStart(u)} title={t('svc.act.start')} aria-label="{t('svc.act.start')} {shortName(u.name)}" onclick={() => act(u, 'start')}><Icon name="play" size={18} /></button>
             <button type="button" class="icbtn" disabled={!!b || !canStop(u)} title={t('svc.act.stop')} aria-label="{t('svc.act.stop')} {shortName(u.name)}" onclick={() => act(u, 'stop')}><Icon name="stop" size={18} /></button>
             <button type="button" class="icbtn" disabled={!!b || !canStop(u)} title={t('svc.act.restart')} aria-label="{t('svc.act.restart')} {shortName(u.name)}" onclick={() => act(u, 'restart')}><Icon name="restart" size={18} /></button>
@@ -154,6 +157,9 @@
   .nomatch { text-align: center; padding: 24px; }
   .id { min-inline-size: 0; }
   .boot { color: var(--text-muted); }
+  .rrow.pinned { background: color-mix(in oklab, var(--accent-soft) 30%, transparent); }
+  .pin-btn { color: var(--text-muted); }
+  .pin-btn.active { color: var(--control-accent); border-color: color-mix(in oklab, var(--control-accent) 45%, var(--outline)); background: var(--accent-soft); }
   .small { min-block-size: 36px; padding-inline: 10px; font-size: var(--fs-caption); white-space: nowrap; }
   .ractions { flex-wrap: nowrap; }
   .st-running { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 45%, var(--outline)); }

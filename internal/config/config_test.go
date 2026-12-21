@@ -3,6 +3,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -46,14 +48,14 @@ func TestStoreRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != cfg {
+	if !reflect.DeepEqual(got, cfg) {
 		t.Fatalf("got %+v, want %+v", got, cfg)
 	}
 }
 
 func TestLoadMissingReturnsDefault(t *testing.T) {
 	got, err := NewStore(filepath.Join(t.TempDir(), "nope.json")).Load()
-	if err != nil || got != Default() {
+	if err != nil || !reflect.DeepEqual(got, Default()) {
 		t.Fatalf("got %+v, err %v", got, err)
 	}
 }
@@ -68,7 +70,7 @@ func TestLoadCorruptReturnsDefaultAndError(t *testing.T) {
 	if err == nil {
 		t.Fatal("se esperaba error")
 	}
-	if got != Default() {
+	if !reflect.DeepEqual(got, Default()) {
 		t.Fatalf("debe devolver valores por defecto, got %+v", got)
 	}
 	bak, berr := os.ReadFile(p + ".bak")
@@ -90,12 +92,17 @@ func TestIgnoredMountsNormalizeAndMatch(t *testing.T) {
 }
 
 func TestDefaultPathHonorsXDG(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", "/tmp/xdg-test")
+	base := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("APPDATA", base)
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", base)
+	}
 	p, err := DefaultPath()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "/tmp/xdg-test/devdeck/config.json"; p != want {
+	if want := filepath.Join(base, "devdeck", "config.json"); p != want {
 		t.Fatalf("got %s, want %s", p, want)
 	}
 }

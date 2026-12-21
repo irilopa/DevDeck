@@ -3,41 +3,97 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: [README.md, CONTRIBUTING.md, DESIGN.md, SECURITY.md, LICENSE]
   pull_request:
+    paths-ignore: [README.md, CONTRIBUTING.md, DESIGN.md, SECURITY.md, LICENSE]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  WAILS_VERSION: v2.17.1
 
 jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+      - name: Comprobar tipos, tests y compilación
+        run: |
+          bun run check
+          bun test
+          bun run build
+
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
-        with: { go-version-file: go.mod, cache: true }
+        with:
+          go-version-file: go.mod
+          cache: true
       - uses: oven-sh/setup-bun@v2
       - name: Dependencias del sistema
-        run: sudo apt-get update && sudo apt-get install -y gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
-      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
-      - run: cd frontend && bun install --frozen-lockfile
-      - name: Compilar el frontend (necesario para go:embed)
-        run: cd frontend && bun run build
-      - name: gofmt
-        run: test -z "$(gofmt -l .)"
-      - run: go vet -tags "desktop,production,webkit2_41" ./...
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Compilar frontend (go:embed)
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+      - name: Comprobar formato (gofmt)
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "Ficheros sin formato gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go vet
+        run: go vet -tags "desktop,production,webkit2_41" ./...
       - uses: golangci/golangci-lint-action@v9
-        with: { version: latest }
-      - run: go test -race ./...
-      - run: cd frontend && bun run check && bun test
-      - name: Binario
-        run: wails build -tags webkit2_41 -skipbindings
+        with:
+          version: latest
+      - name: Tests Go (Linux)
+        run: go test -race ./...
+      - name: Compilar binario Linux
+        run: |
+          go install "github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}"
+          wails build -tags webkit2_41 -skipbindings
 
   windows:
-    # Compila y ejecuta la suite de tests directamente en Windows real.
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
-        with: { go-version-file: go.mod, cache: true }
+        with:
+          go-version-file: go.mod
+          cache: true
       - uses: oven-sh/setup-bun@v2
-      - run: cd frontend && bun install --frozen-lockfile && bun run build
-      - run: go vet -tags "desktop,production" ./...
-      - run: go test ./...
-      - run: cd frontend && bun run check && bun test
+      - name: Compilar frontend (go:embed)
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+      - name: go vet y tests Go (Windows)
+        run: |
+          go vet -tags "desktop,production" ./...
+          go test ./...
+      - name: Compilar binario Windows
+        run: go build -tags "desktop,production" -o devdeck.exe .

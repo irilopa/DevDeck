@@ -214,6 +214,7 @@ func (b *Bridge) GetState() State {
 	return State{
 		Theme: string(c.Theme), RefreshSeconds: c.RefreshSeconds, LastTab: c.LastTab, Version: b.s.version,
 		PublicIPEnabled: c.PublicIPEnabled, ServicesEnabled: b.s.svc != nil && b.s.svc.mgr != nil,
+		Pins:          pinsFromConfig(c),
 		ConfigWarning: warn,
 	}
 }
@@ -284,6 +285,18 @@ func (b *Bridge) Quit() {
 func (b *Bridge) Terminate(pid int32) error { return b.s.ctl.Terminate(pid) }
 func (b *Bridge) Kill(pid int32) error      { return b.s.ctl.Kill(pid) }
 func (b *Bridge) Alive(pid int32) bool      { return b.s.ctl.Alive(pid) }
+
+type procSearcher interface {
+	SearchProcesses(query string, limit int) []sysmon.Process
+}
+
+// SearchProcesses busca procesos del sistema por nombre, línea de comando o PID.
+func (b *Bridge) SearchProcesses(query string) []ProcDTO {
+	if ps, ok := b.s.mon.(procSearcher); ok {
+		return toProcs(ps.SearchProcesses(query, 25))
+	}
+	return []ProcDTO{}
+}
 
 func (s *Service) dashboardLoop(ctx context.Context) {
 	if !s.mon.HasData() {

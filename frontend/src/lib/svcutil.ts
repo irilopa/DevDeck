@@ -23,10 +23,15 @@ export function filterUnits(list: ServiceUnit[], q: string, f: SvcFilter): Servi
   })
 }
 
-/** Los fallidos primero (lo que hay que mirar), después activos, después el resto; por nombre dentro de cada grupo. */
-export function sortUnits(list: ServiceUnit[]): ServiceUnit[] {
+/** Fijados primero, después los fallidos (lo que hay que mirar), activos y el resto; por nombre dentro de cada grupo. */
+export function sortUnits(list: ServiceUnit[], pinned: string[] = []): ServiceUnit[] {
+  const pinSet = new Set(pinned)
   const rank: Record<UnitHealth, number> = { failed: 0, transition: 1, running: 2, exited: 3, inactive: 4 }
-  return [...list].sort((a, b) => rank[health(a)] - rank[health(b)] || a.name.localeCompare(b.name))
+  return [...list].sort((a, b) => {
+    const pa = pinSet.has(a.name) ? 0 : 1
+    const pb = pinSet.has(b.name) ? 0 : 1
+    return pa - pb || rank[health(a)] - rank[health(b)] || a.name.localeCompare(b.name)
+  })
 }
 
 /** Acciones que tienen sentido según el estado actual. */

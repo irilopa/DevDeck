@@ -29,6 +29,7 @@ type Load struct{ L1, L5, L15 float64 }
 type Process struct {
 	PID        int32
 	Name       string
+	Cmdline    string
 	CPU        float64 // % de un núcleo, como top: puede superar 100
 	RSS        uint64
 	MemPercent float64

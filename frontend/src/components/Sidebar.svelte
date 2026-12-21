@@ -3,7 +3,12 @@
   import type { TabId } from '../lib/types'
   import Icon from './Icon.svelte'
 
-  let { active, onselect }: { active: TabId; onselect: (id: TabId) => void } = $props()
+  let { active, onselect, onpalette, onshortcuts }: {
+    active: TabId
+    onselect: (id: TabId) => void
+    onpalette: () => void
+    onshortcuts: () => void
+  } = $props()
   const tabs: TabId[] = ['dashboard', 'docker', 'network', 'services', 'alerts', 'settings']
 </script>
 
@@ -27,9 +32,9 @@
   </div>
   <nav aria-label={t('nav')}>
     <ul>
-      {#each tabs as id (id)}
+      {#each tabs as id, idx (id)}
         <li>
-          <button type="button" class="item" aria-current={active === id ? 'page' : undefined} aria-label={t(`tab.${id}` as Key)} title={t(`tab.${id}` as Key)} onclick={() => onselect(id)}>
+          <button type="button" class="item" aria-current={active === id ? 'page' : undefined} aria-label={t(`tab.${id}` as Key)} title={`${t(`tab.${id}` as Key)} (Ctrl+${idx + 1})`} onclick={() => onselect(id)}>
             <Icon name={id} />
             <span class="label">{t(`tab.${id}` as Key)}</span>
           </button>
@@ -37,6 +42,18 @@
       {/each}
     </ul>
   </nav>
+  <div class="foot">
+    <button type="button" class="item util" aria-label={t('cmd.open')} title={t('cmd.open')} onclick={onpalette}>
+      <Icon name="command" size={18} />
+      <span class="label">{t('cmd.title')}</span>
+      <kbd class="kbd num">Ctrl+K</kbd>
+    </button>
+    <button type="button" class="item util" aria-label={t('keys.open')} title={t('keys.open')} onclick={onshortcuts}>
+      <Icon name="keyboard" size={18} />
+      <span class="label">{t('keys.title')}</span>
+      <kbd class="kbd num">?</kbd>
+    </button>
+  </div>
 </aside>
 
 <style>
@@ -69,9 +86,17 @@
   }
   .item[aria-current='page'] :global(svg) { color: var(--control-accent); }
 
+  .foot { margin-block-start: auto; display: grid; gap: 4px; padding-block-start: 12px; border-block-start: 1px solid var(--outline); }
+  .util { font-size: var(--fs-caption); gap: 8px; padding-inline: 10px; }
+  .util .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kbd {
+    padding: 1px 5px; font-size: 10px; color: var(--text-muted);
+    background: var(--surface); border: 1px solid var(--outline); border-radius: 4px;
+  }
+
   @media (max-width: 820px) {
     .side { inline-size: 76px; padding-inline: 8px; align-items: center; }
-    .name { display: none; }
+    .name, .kbd { display: none; }
     .item { display: grid; justify-items: center; justify-content: center; align-content: center; gap: 2px; padding: 2px; inline-size: 54px; }
     .label { font-size: 9px; line-height: 1.15; }
   }
@@ -84,6 +109,7 @@
     ul { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 0; padding: 2px; overflow-x: auto; }
     .item { inline-size: 100%; }
     .item[aria-current='page']::before { display: none; }
+    .foot { display: none; }
   }
   @media (max-width: 360px) {
     .label { display: none; }

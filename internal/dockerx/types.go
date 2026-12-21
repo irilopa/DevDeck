@@ -6,6 +6,8 @@ package dockerx
 import (
 	"context"
 	"io"
+
+	"github.com/ivan/devdeck/internal/devenv"
 )
 
 type Container struct {
@@ -55,6 +57,7 @@ type ContainerDiagnosis struct {
 	HealthLog    []HealthCheckLog
 	Mounts       []MountSummary
 	Networks     []NetIPSummary
+	Env          []devenv.EnvVar
 }
 
 type Stat struct {

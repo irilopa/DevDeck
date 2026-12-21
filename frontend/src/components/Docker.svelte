@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { docker, type SubTab } from '../lib/docker.svelte'
   import { t, type Key } from '../lib/i18n'
+  import { consumeNavIntent, nav } from '../lib/nav.svelte'
   import { backend } from '../lib/session'
   import type { ComposeProject, Container } from '../lib/types'
   import ComposePane from './ComposePane.svelte'
@@ -13,7 +14,7 @@
   import NetworksPane from './NetworksPane.svelte'
   import VolumesPane from './VolumesPane.svelte'
 
-  interface LogTarget { title: string; subtitle: string; name: string; open: (tail: number) => Promise<string> }
+  interface LogTarget { title: string; subtitle: string; name: string; services?: string[]; open: (tail: number) => Promise<string> }
 
   let logs = $state<LogTarget | null>(null)
   let diagnosis = $state<Container | null>(null)
@@ -34,8 +35,24 @@
     logs = { title: t('logs.title', c.name), subtitle: `${c.image} · ${c.shortId}`, name: c.name, open: (tail) => backend.startLogs(c.id, tail) }
   }
   function projectLogs(p: ComposeProject) {
-    logs = { title: t('logs.title', p.name), subtitle: t('cmp.logs.title', p.services.join(' · ')), name: p.name, open: (tail) => backend.startComposeLogs(p.name, tail) }
+    logs = { title: t('logs.title', p.name), subtitle: t('cmp.logs.title', p.services.join(' · ')), name: p.name, services: p.services, open: (tail) => backend.startComposeLogs(p.name, tail) }
   }
+
+  $effect(() => {
+    void nav.seq
+    const intent = nav.intent
+    if (!intent) return
+    if (intent.kind === 'container-logs') {
+      consumeNavIntent()
+      containerLogs(intent.container)
+    } else if (intent.kind === 'container-diagnosis') {
+      consumeNavIntent()
+      diagnosis = intent.container
+    } else if (intent.kind === 'compose-logs') {
+      consumeNavIntent()
+      projectLogs(intent.project)
+    }
+  })
 
   // Patrón de pestañas WAI-ARIA: flechas mueven el foco y la selección.
   function onkeydown(e: KeyboardEvent) {
@@ -102,5 +119,4 @@
   .status { display: flex; align-items: center; gap: 8px; }
   .live { inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 25%, transparent); }
   .loading { padding: 24px 0; }
-
 </style>

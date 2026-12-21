@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { backend } from '../lib/session'
   import { bytes, clock, level, percent, uptime } from '../lib/format'
   import { t } from '../lib/i18n'
+  import { goTab, openComposeLogs, openContainerLogs, openServiceLogs } from '../lib/nav.svelte'
+  import { pins } from '../lib/pins.svelte'
   import { endProcessFlow } from '../lib/proc'
-  import type { Proc, Snapshot } from '../lib/types'
+  import { shortName } from '../lib/svcutil'
+  import type { ComposeProject, Container, Proc, ServiceUnit, Snapshot } from '../lib/types'
   import Chart from './Chart.svelte'
   import CoreBars from './CoreBars.svelte'
   import Icon from './Icon.svelte'
@@ -16,7 +20,80 @@
   const secs = $derived((snap?.intervalSec ?? 2) * cap)
   const fmtLoad = (l: number) => l.toFixed(2)
 
+  let procQuery = $state('')
+  let procResults = $state.raw<Proc[] | null>(null)
+  let procSearchEl = $state<HTMLInputElement>()
+  let searchSeq = 0
+
+  let pinContainers = $state.raw<Container[]>([])
+  let pinCompose = $state.raw<ComposeProject[]>([])
+  let pinServices = $state.raw<ServiceUnit[]>([])
+
+  const hasPins = $derived(pins.containers.length + pins.compose.length + pins.services.length > 0)
+
+  async function refreshPinnedSummary() {
+    if (!hasPins) return
+    if (pins.containers.length) {
+      void backend.listContainers().then((cs) => (pinContainers = cs)).catch(() => {})
+    }
+    if (pins.compose.length) {
+      void backend.listCompose().then((ps) => (pinCompose = ps)).catch(() => {})
+    }
+    if (pins.services.length) {
+      void backend.listServices('system').then((us) => (pinServices = us)).catch(() => {})
+    }
+  }
+
+  $effect(() => {
+    void pins.containers.length
+    void pins.compose.length
+    void pins.services.length
+    void refreshPinnedSummary()
+  })
+
+  $effect(() => {
+    const q = procQuery.trim()
+    void snap?.at
+    if (!q) {
+      procResults = null
+      return
+    }
+    const mine = ++searchSeq
+    void backend.searchProcesses(q).then((res) => {
+      if (mine === searchSeq) procResults = res
+    }).catch(() => {
+      if (mine === searchSeq) procResults = []
+    })
+  })
+
+  onMount(() => {
+    const onfind = () => {
+      procSearchEl?.focus()
+      procSearchEl?.select()
+    }
+    window.addEventListener('devdeck:find', onfind)
+    return () => window.removeEventListener('devdeck:find', onfind)
+  })
+
   const endProcess = (p: Proc) => void endProcessFlow(p.name, p.pid)
+
+  function openPinnedContainer(name: string) {
+    const found = pinContainers.find((c) => c.name === name)
+    if (found) openContainerLogs(found)
+    else goTab('docker', 'containers')
+  }
+
+  function openPinnedCompose(name: string) {
+    const found = pinCompose.find((p) => p.name === name)
+    if (found) openComposeLogs(found)
+    else goTab('docker', 'compose')
+  }
+
+  function openPinnedService(name: string) {
+    const found = pinServices.find((u) => u.name === name)
+    if (found) openServiceLogs('system', found)
+    else goTab('services')
+  }
 </script>
 
 <header class="page-heading">
@@ -38,6 +115,39 @@
     <Icon name="restart" size={16} /><span>{t('dash.refresh')}</span>
   </button>
 </header>
+
+{#if hasPins}
+  <section class="pins-bar" aria-labelledby="h-pins">
+    <h2 id="h-pins" class="caption pins-title"><Icon name="pin" size={14} />{t('pin.section')}</h2>
+    <div class="pins-chips">
+      {#each pins.containers as name (name)}
+        {@const c = pinContainers.find((x) => x.name === name)}
+        <button type="button" class="pin-chip" onclick={() => openPinnedContainer(name)} title={c ? `${c.image} · ${c.status}` : t('pin.kind.container')}>
+          <span class="pdot" class:ok={c?.state === 'running'} class:bad={c && c.state !== 'running'}></span>
+          <Icon name="docker" size={14} />
+          <span class="pname">{name}</span>
+        </button>
+      {/each}
+      {#each pins.compose as name (name)}
+        {@const p = pinCompose.find((x) => x.name === name)}
+        <button type="button" class="pin-chip" onclick={() => openPinnedCompose(name)} title={p ? `${p.running}/${p.total}` : t('pin.kind.compose')}>
+          <span class="pdot" class:ok={p && p.running === p.total && p.total > 0} class:warn={p && p.running > 0 && p.running < p.total}></span>
+          <Icon name="layers" size={14} />
+          <span class="pname">{name}</span>
+          {#if p}<span class="caption num">{p.running}/{p.total}</span>{/if}
+        </button>
+      {/each}
+      {#each pins.services as name (name)}
+        {@const u = pinServices.find((x) => x.name === name)}
+        <button type="button" class="pin-chip" onclick={() => openPinnedService(name)} title={u?.description || name}>
+          <span class="pdot" class:ok={u?.active === 'active'} class:bad={u?.active === 'failed'}></span>
+          <Icon name="services" size={14} />
+          <span class="pname">{shortName(name)}</span>
+        </button>
+      {/each}
+    </div>
+  </section>
+{/if}
 
 {#if snap}
   <div class="dash">
@@ -128,14 +238,35 @@
         </section>
       </div>
 
-      <section class="procs" aria-labelledby="h-pc">
-        <div class="process-head"><h2 id="h-pc">{t('dash.top.cpu')}</h2></div>
-        <div class="process-table"><ProcessTable caption={t('dash.top.cpu')} rows={snap.topCpu} metric="cpu" onend={endProcess} /></div>
+      <section class="proc-search" aria-label={t('dash.proc.search')}>
+        <label class="field">
+          <Icon name="search" size={16} />
+          <input type="search" bind:this={procSearchEl} bind:value={procQuery} placeholder={t('dash.proc.search.ph')} aria-label={t('dash.proc.search')} />
+          {#if procResults}
+            <span class="caption num">{t('dash.proc.results', procResults.length)}</span>
+          {/if}
+        </label>
       </section>
-      <section class="procs" aria-labelledby="h-pm">
-        <div class="process-head"><h2 id="h-pm">{t('dash.top.mem')}</h2></div>
-        <div class="process-table"><ProcessTable caption={t('dash.top.mem')} rows={snap.topMem} metric="ram" onend={endProcess} /></div>
-      </section>
+
+      {#if procQuery.trim() && procResults}
+        <section class="procs proc-matches" aria-labelledby="h-psearch">
+          <div class="process-head"><h2 id="h-psearch">{t('dash.proc.results', procResults.length)}</h2></div>
+          {#if procResults.length}
+            <div class="process-table"><ProcessTable caption={t('dash.proc.search')} rows={procResults} metric="both" onend={endProcess} /></div>
+          {:else}
+            <p class="muted no-proc">{t('dash.proc.nomatch', procQuery.trim())}</p>
+          {/if}
+        </section>
+      {:else}
+        <section class="procs" aria-labelledby="h-pc">
+          <div class="process-head"><h2 id="h-pc">{t('dash.top.cpu')}</h2></div>
+          <div class="process-table"><ProcessTable caption={t('dash.top.cpu')} rows={snap.topCpu} metric="cpu" onend={endProcess} /></div>
+        </section>
+        <section class="procs" aria-labelledby="h-pm">
+          <div class="process-head"><h2 id="h-pm">{t('dash.top.mem')}</h2></div>
+          <div class="process-table"><ProcessTable caption={t('dash.top.mem')} rows={snap.topMem} metric="ram" onend={endProcess} /></div>
+        </section>
+      {/if}
     </div>
   </div>
 {/if}
@@ -146,8 +277,32 @@
   .status.fail { color: var(--danger); }
   .live { inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 25%, transparent); }
 
+  .pins-bar {
+    display: grid; gap: 8px;
+    margin-block-end: var(--gap);
+    padding: 10px 14px;
+    background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius);
+  }
+  .pins-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .pins-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pin-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-block-size: 36px; padding: 0 10px;
+    background: var(--surface-raised); color: var(--text);
+    border: 1px solid var(--outline); border-radius: var(--radius-s);
+    font: inherit; font-size: var(--fs-caption); cursor: pointer;
+  }
+  .pin-chip:hover { border-color: var(--control-accent); background: var(--accent-soft); }
+  .pname { font-weight: 600; }
+  .pdot { inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--text-muted); }
+  .pdot.ok { background: var(--ok); }
+  .pdot.warn { background: var(--warn); }
+  .pdot.bad { background: var(--danger); }
+
   .dash { container-type: inline-size; container-name: dash; }
   .grid { display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
+  .proc-search, .proc-matches { grid-column: 1 / -1; }
+  .no-proc { padding: 12px 8px; }
   @container dash (min-width: 580px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cpu, .mem, .readouts { grid-column: 1 / -1; }
@@ -157,6 +312,7 @@
     .cpu { grid-column: span 4; }
     .mem { grid-column: span 2; }
     .procs { grid-column: span 3; }
+    .proc-matches { grid-column: 1 / -1; }
   }
 
   .card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius); overflow: clip; min-inline-size: 0; }

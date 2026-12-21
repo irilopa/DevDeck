@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -271,7 +272,7 @@ func TestSaveSettingsRejectsInvalid(t *testing.T) {
 			t.Errorf("%s debería rechazarse", name)
 		}
 	}
-	if s.cfg.Get() != before || len(st.saved) != 0 {
+	if !reflect.DeepEqual(s.cfg.Get(), before) || len(st.saved) != 0 {
 		t.Fatal("un ajuste inválido no cambia nada")
 	}
 }
@@ -283,7 +284,7 @@ func TestSaveSettingsPropagatesStoreErrorAndKeepsMemoryConsistent(t *testing.T) 
 	if _, err := s.Bridge().SaveSettings(goodSettings()); err == nil {
 		t.Fatal("un fallo de escritura en disco debe propagarse a la interfaz")
 	}
-	if s.cfg.Get() != before {
+	if !reflect.DeepEqual(s.cfg.Get(), before) {
 		t.Fatal("si falla el guardado en disco no debe desincronizarse la memoria")
 	}
 }

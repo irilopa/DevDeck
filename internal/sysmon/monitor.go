@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -39,6 +41,7 @@ type Monitor struct {
 
 	mu         sync.Mutex
 	last       Snapshot
+	lastProcs  []Process
 	has        bool
 	metrics    AlertMetrics
 	metricsAt  time.Time
@@ -159,7 +162,9 @@ func (m *Monitor) Sample(ctx context.Context) (Snapshot, error) {
 	}
 	procs, err := m.src.Processes(ctx)
 	if note("procesos", err) {
-		snap.TopCPU, snap.TopMem = rank(procs, snap.Mem.Total, TopN)
+		all := withMemPercent(procs, snap.Mem.Total)
+		m.lastProcs = all
+		snap.TopCPU, snap.TopMem = rank(all, snap.Mem.Total, TopN)
 	}
 
 	if ok == 0 {
@@ -175,15 +180,61 @@ func (m *Monitor) History() History {
 	return History{CPU: m.cpuH.Slice(), Mem: m.memH.Slice(), Swap: m.swapH.Slice()}
 }
 
-// rank devuelve los n procesos con más CPU y los n con más RAM.
-// Desempata por PID para que el orden sea estable entre refrescos.
-func rank(procs []Process, totalMem uint64, n int) (byCPU, byMem []Process) {
+// SearchProcesses filtra los procesos del último muestreo por nombre, cmdline o PID.
+func (m *Monitor) SearchProcesses(query string, limit int) []Process {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return nil
+	}
+	if limit <= 0 {
+		limit = 25
+	}
+	m.mu.Lock()
+	procs := slices.Clone(m.lastProcs)
+	m.mu.Unlock()
+	var out []Process
+	for _, p := range procs {
+		if strings.Contains(strings.ToLower(p.Name), q) ||
+			strings.Contains(strings.ToLower(p.Cmdline), q) ||
+			strings.Contains(strconv.Itoa(int(p.PID)), q) {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b Process) int {
+		if a.CPU != b.CPU {
+			if a.CPU > b.CPU {
+				return -1
+			}
+			return 1
+		}
+		if a.RSS != b.RSS {
+			if a.RSS > b.RSS {
+				return -1
+			}
+			return 1
+		}
+		return int(a.PID - b.PID)
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+func withMemPercent(procs []Process, totalMem uint64) []Process {
 	all := slices.Clone(procs)
 	if totalMem > 0 {
 		for i := range all {
 			all[i].MemPercent = float64(all[i].RSS) / float64(totalMem) * 100
 		}
 	}
+	return all
+}
+
+// rank devuelve los n procesos con más CPU y los n con más RAM.
+// Desempata por PID para que el orden sea estable entre refrescos.
+func rank(procs []Process, totalMem uint64, n int) (byCPU, byMem []Process) {
+	all := withMemPercent(procs, totalMem)
 	slices.SortFunc(all, func(a, b Process) int {
 		if a.CPU != b.CPU {
 			if a.CPU > b.CPU {

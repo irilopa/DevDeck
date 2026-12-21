@@ -15,6 +15,13 @@ const walk = (v: number, step: number, lo = 0, hi = 100) =>
   Math.min(hi, Math.max(lo, v + (Math.random() - 0.5) * step))
 
 const NAMES = ['brave', 'code', 'gnome-shell', 'Xwayland', 'dockerd', 'postgres', 'node', 'pipewire', 'firefox', 'slack', 'containerd', 'bun']
+const CMDS: Record<string, string> = {
+  node: 'node ./node_modules/.bin/vite --port 5173',
+  bun: 'bun run dev --hot',
+  postgres: 'postgres -D /var/lib/postgresql/16/main',
+  dockerd: '/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock',
+  code: '/usr/share/code/code --no-sandbox /home/usuario/proyectos/app',
+}
 
 const searchParams = () => new URLSearchParams(typeof location !== 'undefined' ? location.search : '')
 
@@ -27,6 +34,7 @@ export function createMock(intervalSec = 2) {
   const procs: Proc[] = NAMES.map((name, i) => ({
     pid: 1200 + i * 137,
     name,
+    cmdline: CMDS[name] ?? `/usr/bin/${name}`,
     cpu: Math.random() * 30,
     rss: (200 + Math.random() * 2600) * 2 ** 20,
     memPercent: 0,
@@ -71,8 +79,25 @@ export function createMock(intervalSec = 2) {
   // Precarga historial para que la gráfica no empiece vacía en dev.
   for (let i = 0; i < 90; i++) tick()
 
-  const state: AppState = { theme: 'dark', refreshSeconds: intervalSec, lastTab: 'dashboard', version: 'dev', publicIpEnabled: false, servicesEnabled: searchParams().get('os') !== 'windows' }
-  return { tick, state, killed: new Set<number>() }
+  const state: AppState = {
+    theme: 'dark', refreshSeconds: intervalSec, lastTab: 'dashboard', version: 'dev',
+    publicIpEnabled: false, servicesEnabled: searchParams().get('os') !== 'windows',
+    pins: { containers: ['app-web-1'], compose: ['app'], services: ['docker.service'] },
+  }
+  const searchProcesses = (q: string): Proc[] => {
+    const n = q.trim().toLowerCase()
+    if (!n) return []
+    return procs
+      .filter((p) => p.name.toLowerCase().includes(n) || (p.cmdline ?? '').toLowerCase().includes(n) || String(p.pid).includes(n))
+      .sort((a, b) => b.cpu - a.cpu)
+      .map((p) => ({ ...p }))
+  }
+  const togglePin = (kind: keyof AppState['pins'], id: string) => {
+    const list = state.pins[kind]
+    state.pins[kind] = list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+    return structuredClone(state.pins)
+  }
+  return { tick, state, killed: new Set<number>(), searchProcesses, togglePin }
 }
 
 
@@ -162,9 +187,15 @@ export function createDockerMock() {
   }
 
   const SAMPLE = [
-    'GET /health 200 2ms', 'GET /api/users?limit=50 200 18ms', 'POST /api/login 401 4ms',
-    'connection pool: 8 active, 2 idle', 'cache hit ratio 0.93', 'WARN slow query took 412ms: SELECT * FROM orders',
-    'job 4821 finished in 1.2s', 'ERROR upstream timed out (110: Connection timed out)', 'GET /static/app.js 304 1ms',
+    '\x1b[32mINFO\x1b[0m GET /health 200 2ms',
+    '{"level":"info","method":"GET","path":"/api/users?limit=50","status":200,"ms":18}',
+    'POST /api/login 401 4ms',
+    'connection pool: 8 active, 2 idle',
+    'cache hit ratio 0.93',
+    '\x1b[33mWARN\x1b[0m slow query took 412ms: SELECT * FROM orders',
+    'job 4821 finished in 1.2s',
+    '\x1b[31mERROR\x1b[0m upstream timed out (110: Connection timed out)',
+    '{"level":"error","service":"payments","code":"ETIMEDOUT","retry":true}',
   ]
   function startLogs(id: string) {
     const stream = 'log-' + nextLog++
@@ -172,7 +203,8 @@ export function createDockerMock() {
     const emitLines = (count: number) => {
       const lines = Array.from({ length: count }, () => {
         const text = SAMPLE[(n++) % SAMPLE.length]
-        return { ts: new Date().toISOString(), err: text.startsWith('ERROR') || text.startsWith('WARN'), text: `[${list.find((c) => c.id === id)?.name ?? id}] ${text}` }
+        const svc = list.find((c) => c.id === id)?.name ?? (id === 'app' ? ['web-1', 'db-1', 'cache-1'][n % 3] : id)
+        return { ts: new Date().toISOString(), err: text.includes('ERROR') || text.includes('"error"'), text: `[${svc}] ${text}` }
       })
       emit('logs', { stream, lines })
     }
@@ -228,6 +260,7 @@ export function createDockerMock() {
 
   return {
     start, stop, action, startLogs, stopLogs,
+    containers: () => structuredClone(list),
     diagnose(id: string): ContainerDiagnosis {
       const c = list.find((item) => item.id === id)
       if (!c) throw new Error(t('diagnosis.missing'))
@@ -242,7 +275,16 @@ export function createDockerMock() {
         healthLog: failed ? [{ exitCode: 1, output: 'connection refused on 127.0.0.1' }] : [],
         mounts: c.project ? [{ source: `${c.project}_data`, destination: '/var/lib/data', type: 'volume', rw: true }] : [],
         networks: [{ network: c.project ? `${c.project}_default` : 'bridge', ipv4: '172.18.0.2', ipv6: '' }],
+        env: [
+          { name: 'NODE_ENV', value: 'development', secret: false },
+          { name: 'PORT', value: '3000', secret: false },
+          { name: 'DATABASE_PASSWORD', value: '', secret: true },
+        ],
       }
+    },
+    revealEnv(_id: string, name: string): string {
+      if (name === 'DATABASE_PASSWORD') return 'valor-de-ejemplo-demo'
+      throw new Error(`variable ${name} no encontrada`)
     },
     emitLog: (stream: string, lines: LogLine[]) => emit('logs', { stream, lines }),
     trackLog: (id: string, t: ReturnType<typeof setInterval>) => void logTimers.set(id, t),
@@ -315,7 +357,7 @@ export function createDockerMock() {
           emit('compose', { project: name, action, state: 'error', error: 'compose up falló: exit status 1', output: 'Network vaultwarden_default  Creating\nError response from daemon: Pool overlaps with other one on this address space' })
           return
         }
-        p.running = action === 'up' || action === 'start' || action === 'restart' ? p.total : action === 'stop' || action === 'down' ? 0 : p.running
+        p.running = action === 'up' || action === 'build' || action === 'start' || action === 'restart' ? p.total : action === 'stop' || action === 'down' ? 0 : p.running
         emit('compose', { project: name, action, state: 'ok', output: `Container ${name}-web-1  ${action}ed` })
         emit('changed', undefined)
       }, 1400)
