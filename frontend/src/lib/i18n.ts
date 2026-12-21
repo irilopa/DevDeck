@@ -143,6 +143,7 @@ const es = {
   'act.remove.running': 'Está en marcha: se detendrá primero y después se eliminará.',
   'toast.copied.id': 'ID copiado: {0}',
   'toast.term.error': 'No se pudo abrir el terminal: {0}',
+  'toast.dismiss': 'Cerrar aviso',
 
   'state.running': 'En ejecución',
   'state.paused': 'En pausa',
