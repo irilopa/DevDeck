@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -24,6 +25,9 @@ func TestTerminateAndKillRealProcess(t *testing.T) {
 	c := SignalController{}
 	for name, stop := range map[string]func(int32) error{"term": c.Terminate, "kill": c.Kill} {
 		t.Run(name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && name == "term" {
+				t.Skip("en Windows taskkill sin /F solo cierra procesos con ventana")
+			}
 			cmd := exec.Command("sleep", "60")
 			if err := cmd.Start(); err != nil {
 				t.Skip("sleep no disponible:", err)

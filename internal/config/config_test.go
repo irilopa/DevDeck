@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -91,12 +92,17 @@ func TestIgnoredMountsNormalizeAndMatch(t *testing.T) {
 }
 
 func TestDefaultPathHonorsXDG(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", "/tmp/xdg-test")
+	base := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("APPDATA", base)
+	} else {
+		t.Setenv("XDG_CONFIG_HOME", base)
+	}
 	p, err := DefaultPath()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "/tmp/xdg-test/devdeck/config.json"; p != want {
+	if want := filepath.Join(base, "devdeck", "config.json"); p != want {
 		t.Fatalf("got %s, want %s", p, want)
 	}
 }
