@@ -29,7 +29,6 @@ DevDeck reúne supervisión del sistema, operación de Docker, diagnósticos de 
 - [Uso](#uso)
 - [Configuración y registros](#configuración-y-registros)
 - [Seguridad y privacidad](#seguridad-y-privacidad)
-- [Decisiones de diseño](#decisiones-de-diseño)
 - [Problemas frecuentes](#problemas-frecuentes)
 - [Documentación](#documentación)
 - [Decisiones de diseño](#decisiones-de-diseño)
